@@ -1,0 +1,5 @@
+/.pytest_cache/
+**/__pycache__/
+**/.DS_Store
+**/eval_log.txt
+**/eval_results.json

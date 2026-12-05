@@ -1,0 +1,20 @@
+{
+  "params": {
+    "pos_scale": 0.2,
+    "gate_w": 500.0,
+    "c_gain": 375.0,
+    "y_catch_row": 11.25,
+    "dead_zone_far": 12.3,
+    "dead_zone_near_shrunk": 10.55,
+    "dead_zone_near_wide": 11.55,
+    "dead_zone_up": 12.3,
+    "sprint_thresh": 28.0,
+    "w3_scale": 35.0,
+    "noop_logit": 6.0,
+    "noop_margin": 10.0
+  },
+  "baseline_train_mean": 309.95001220703125,
+  "train_mean": 334.2250061035156,
+  "baseline_val_mean": 286.6300048828125,
+  "val_mean": 304.1700134277344
+}

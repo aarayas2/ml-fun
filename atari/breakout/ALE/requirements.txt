@@ -1,0 +1,4 @@
+numpy>=1.24.0
+pillow>=9.0.0
+gymnasium[atari]>=0.29.0
+ale-py>=0.8.1
