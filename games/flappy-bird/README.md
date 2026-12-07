@@ -4,7 +4,8 @@ A zero-training, gradient-free **Weight-Space Neural Network** policy for **Flap
 
 All **66 parameters** (`30` nonzero `float32` weights) of the `5 -> 8 -> 2` multilayer perceptron (`flappy_weights.npz`) are constructed analytically from projectile physics, collision bounds, and control-priority algebra-without backpropagation, reinforcement learning rollouts, or neuroevolution.
 
-![Flappy Bird Weight-Space Neural Network MLP Gameplay](flappy_25pipes_nn.gif)  ![Flappy Bird Weight-Space Neural Network MLP Gameplay](flappy_10pipes_nn.gif)
+![Flappy Bird Weight-Space Neural Network MLP Gameplay](flappy_25pipes_nn.gif) 
+![Flappy Bird Weight-Space Neural Network MLP Gameplay](flappy_10pipes_nn.gif)
 
 
 ---
