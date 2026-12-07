@@ -24,4 +24,4 @@ A full-scale analytical policy built across 8 iterative stages for the Arcade Le
 * **Trajectory & Physics Engine:** Combines unit-mass bilinear centroid splatting, an 8-point closed-form Ordinary Least Squares (OLS) descent fit, and triangle-wave wall-reflection projection to predict exact paddle-row landing coordinates.
 * **Robust Control Circuits:** Incorporates target-clamped directional lookahead to counteract `25%` sticky-action overshoots, dynamic catch-zone switching between wide (`16 px`) and shrunk (`8 px`) paddle regimes, 2-stage outer-sprint proportional gains, and sharp `NOOP` margins (`+10.0`) to eliminate stationary `softmax` twitching (`0.0091%/step`).
 
-![Atari Breakout - Weight Space Neural Network](https://github.com/aarayas2/ml-fun/blob/main/atari/breakout/ALE/breakout_episode.gi)
+![Atari Breakout - Weight Space Neural Network](https://github.com/aarayas2/ml-fun/blob/main/atari/breakout/ALE/breakout_episode.gif)
