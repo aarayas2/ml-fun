@@ -14,7 +14,7 @@ A compact, hand-wired MLP operating directly on flattened `(6, 10, 10)` MinAtar 
 * **Perception (`Hidden 1`):** Extracts continuous horizontal paddle and ball coordinates (`x - 4.5`), ball presence, row-independent horizontal velocity (`vx`), and left/right wall-bounce clamping detectors.
 * **Control (`Hidden 2` & `Output`):** Uses high-gain saturated `tanh` comparators with a half-cell dead-zone to align the paddle with `ball_x + vx` without jitter, outputting clean logit margins for `No-op`, `Left`, and `Right`.
 
-![BreakOut MinAtar - Weight Space Neural Network](https://github.com/aarayas2/models/blob/main/atari/breakout/breakout_episode.gif)
+![BreakOut MinAtar - Weight Space Neural Network](https://github.com/aarayas2/ml-fun/blob/main/atari/breakout/breakout_episode.gif)
 
 ---
 
@@ -24,4 +24,4 @@ A full-scale analytical policy built across 8 iterative stages for the Arcade Le
 * **Trajectory & Physics Engine:** Combines unit-mass bilinear centroid splatting, an 8-point closed-form Ordinary Least Squares (OLS) descent fit, and triangle-wave wall-reflection projection to predict exact paddle-row landing coordinates.
 * **Robust Control Circuits:** Incorporates target-clamped directional lookahead to counteract `25%` sticky-action overshoots, dynamic catch-zone switching between wide (`16 px`) and shrunk (`8 px`) paddle regimes, 2-stage outer-sprint proportional gains, and sharp `NOOP` margins (`+10.0`) to eliminate stationary `softmax` twitching (`0.0091%/step`).
 
-![Atari Breakout - Weight Space Neural Network](https://github.com/aarayas2/models/blob/main/atari/breakout/ALE/breakout_episode.gif)
+![Atari Breakout - Weight Space Neural Network](https://github.com/aarayas2/ml-fun/blob/main/atari/breakout/ALE/breakout_episode.gi)
