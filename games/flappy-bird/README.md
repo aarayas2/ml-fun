@@ -65,15 +65,15 @@ The pure-Python simulator (`288 x 512`, `400 px` playable height above scrolling
 ## Repository Structure
 
 ```text
-ÃÄÄ flappy_env.py            # Pure-Python Flappy Bird physics simulator (seeded, stress-testable)
-ÃÄÄ flappy_policy.py         # 5-feature state extractor & analytical 5 -> 8 -> 2 weight builder
-ÃÄÄ generate_weights.py      # Builds, verifies, and exports flappy_weights.npz
-ÃÄÄ flappy_weights.npz       # Pre-generated 66-parameter float32 weight archive
-ÃÄÄ evaluate.py              # 100-episode benchmark, step debugger, and animated GIF renderer
-ÃÄÄ eval_results.json        # Saved 100-episode benchmark summary (100.00 mean)
-ÃÄÄ flappy_episode.gif       # Side-by-side Gameplay + Live Neural Network Visualizer GIF
-ÃÄÄ flappy_gameplay_only.gif # Gameplay-only GIF (--no-nn)
-ÀÄÄ requirements.txt         # Python dependencies (numpy, pillow)
+â”œâ”€â”€ flappy_env.py            # Pure-Python Flappy Bird physics simulator (seeded, stress-testable)
+â”œâ”€â”€ flappy_policy.py         # 5-feature state extractor & analytical 5 -> 8 -> 2 weight builder
+â”œâ”€â”€ generate_weights.py      # Builds, verifies, and exports flappy_weights.npz
+â”œâ”€â”€ flappy_weights.npz       # Pre-generated 66-parameter float32 weight archive
+â”œâ”€â”€ evaluate.py              # 100-episode benchmark, step debugger, and animated GIF renderer
+â”œâ”€â”€ eval_results.json        # Saved 100-episode benchmark summary (100.00 mean)
+â”œâ”€â”€ flappy_episode.gif       # Side-by-side Gameplay + Live Neural Network Visualizer GIF
+â”œâ”€â”€ flappy_gameplay_only.gif # Gameplay-only GIF (--no-nn)
+â””â”€â”€ requirements.txt         # Python dependencies (numpy, pillow)
 ```
 
 ---

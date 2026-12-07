@@ -25,3 +25,13 @@ A full-scale analytical policy built across 8 iterative stages for the Arcade Le
 * **Robust Control Circuits:** Incorporates target-clamped directional lookahead to counteract `25%` sticky-action overshoots, dynamic catch-zone switching between wide (`16 px`) and shrunk (`8 px`) paddle regimes, 2-stage outer-sprint proportional gains, and sharp `NOOP` margins (`+10.0`) to eliminate stationary `softmax` twitching (`0.0091%/step`).
 
 ![Atari Breakout - Weight Space Neural Network](https://github.com/aarayas2/ml-fun/blob/main/atari/breakout/ALE/breakout_episode.gif)
+
+---
+
+### 3. Flappy Bird (`5 -> 8 -> 2`)
+
+A minimal **66-parameter** (`30` nonzero `float32` weights) analytical MLP built across 4 iterative stages for a pure-Python Flappy Bird simulator (`288 × 512`, `100 px` pipe gaps, `190 px` spacing) achieving a **100.00 mean score** (**100 / 100 full clears**, zero deaths across 10,000 consecutive pipes) — [Full README & Code](https://github.com/aarayas2/ml-fun/blob/main/games/flappy-bird/README.md):
+* **State Simplification:** Discards all cosmetic detail and feeds a lossless 5-feature normalized vector (`Bird Y`, `Bird Vel`, `Pipe Dist`, `Top Pipe`, `Bot Pipe`) into the network.
+* **Priority Control Circuits (`Hidden` & `Output`):** Wires 6 interpretable `tanh` units (`Drop Trigger`, `Ceiling Guard`, `Ground Reflex`, `Dive Rescue`, `Upward Brake`, `Sky Guard`) with an exact priority hierarchy anchored `18 px` above the bottom pipe lip, producing crisp single-tick `NO_FLAP` vs. `FLAP` decisions alongside a live neural network visualizer.
+
+![Flappy Bird - Weight Space Neural Network (25 Pipes)](https://github.com/aarayas2/ml-fun/blob/main/games/flappy-bird/flappy_25pipes.gif)
