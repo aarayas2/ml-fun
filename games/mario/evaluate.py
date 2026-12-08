@@ -2,7 +2,7 @@
 """
 Real NES Super Mario Bros. (gym-super-mario-bros) evaluator, RAM probe,
 step-by-step activation debugger, and side-by-side Live Neural Network Visualizer
-GIF renderer for the hand-authored 12 -> 16 -> 4 Weight-Space MLP (Stage 2).
+GIF renderer for the hand-authored 14 -> 16 -> 4 Weight-Space MLP (Stage 2).
 
 Usage:
   # 1. Verify NES RAM tilemap & enemy extraction on World 1-1:
@@ -76,7 +76,7 @@ def _env_step(env, action: int):
 def load_or_build_weights(weights_path: str = "mario_weights.npz") -> dict:
     if weights_path and os.path.exists(weights_path):
         data = np.load(weights_path)
-        if data["W1"].shape == (12, 16):
+        if data["W1"].shape == (14, 16):
             return {k: np.array(data[k], dtype=np.float32) for k in ("W1", "b1", "W2", "b2")}
     return build_weights()
 
@@ -98,7 +98,7 @@ def render_frame(
 ) -> Image.Image:
     """
     Render a frame:
-      - show_nn=True  (912x480): Left 2x-upscaled NES gameplay (512x480) + Right Live 12 -> 16 -> 4 MLP (400x480)
+      - show_nn=True  (912x480): Left 2x-upscaled NES gameplay (512x480) + Right Live 14 -> 16 -> 4 MLP (400x480)
       - show_nn=False (512x480): 2x-upscaled NES gameplay only
     """
     game_w, game_h = 512, 480
@@ -129,26 +129,26 @@ def render_frame(
 
     draw.line([(game_w, 0), (game_w, total_h)], fill=(65, 75, 95), width=2)
 
-    # ---------------- RIGHT PANEL: LIVE 12 -> 16 -> 4 NEURAL NETWORK ----------------
+    # ---------------- RIGHT PANEL: LIVE 14 -> 16 -> 4 NEURAL NETWORK ----------------
     ox = game_w
-    draw.text((ox + 14, 8), "WEIGHT-SPACE MLP (12 -> 16 -> 4)", fill=(235, 242, 255), font=font)
+    draw.text((ox + 14, 8), "WEIGHT-SPACE MLP (14 -> 16 -> 4)", fill=(235, 242, 255), font=font)
     draw.text((ox + 14, 22), "Real NES RAM | Zero-Training Analytical Weights", fill=(140, 160, 190), font=font)
 
     in_x = ox + 86
     hid_x = ox + 210
     out_x = ox + 314
 
-    in_ys = [48 + i * 33 for i in range(12)]
-    hid_ys = [52 + j * 39 for j in range(10)]
+    in_ys = [46 + i * 29 for i in range(14)]
+    hid_ys = [48 + j * 33 for j in range(12)]
     out_ys = [115, 195, 275, 355]
 
     W1 = weights["W1"]
     W2 = weights["W2"]
-    max_w1 = max(1e-6, float(np.max(np.abs(W1[:, :10]))))
-    max_w2 = max(1e-6, float(np.max(np.abs(W2[:10, :]))))
+    max_w1 = max(1e-6, float(np.max(np.abs(W1[:, :12]))))
+    max_w2 = max(1e-6, float(np.max(np.abs(W2[:12, :]))))
 
-    for i in range(12):
-        for j in range(10):
+    for i in range(14):
+        for j in range(12):
             w = float(W1[i, j])
             if abs(w) < 1e-4:
                 continue
@@ -157,7 +157,7 @@ def render_frame(
             width = 1 + int(round(1.5 * strength))
             draw.line([(in_x, in_ys[i]), (hid_x, hid_ys[j])], fill=col, width=width)
 
-    for j in range(10):
+    for j in range(12):
         for k in range(4):
             w = float(W2[j, k])
             if abs(w) < 1e-4:
@@ -167,15 +167,15 @@ def render_frame(
             width = 1 + int(round(2.0 * strength))
             draw.line([(hid_x, hid_ys[j]), (out_x, out_ys[k])], fill=col, width=width)
 
-    for i in range(12):
+    for i in range(14):
         cy = in_ys[i]
         val = float(x[i])
         fill = _lerp_color((42, 55, 78), (95, 210, 255), val)
-        draw.ellipse([in_x - 9, cy - 9, in_x + 9, cy + 9], fill=fill, outline=(210, 225, 245), width=2)
+        draw.ellipse([in_x - 8, cy - 8, in_x + 8, cy + 8], fill=fill, outline=(210, 225, 245), width=2)
         draw.text((ox + 8, cy - 9), INPUT_LABELS[i], fill=(205, 215, 230), font=font)
         draw.text((ox + 8, cy + 1), f"{val:.2f}", fill=(135, 195, 240), font=font)
 
-    for j in range(10):
+    for j in range(12):
         cy = hid_ys[j]
         act_v = float(h1[j])
         if act_v >= 0.0:
@@ -184,10 +184,10 @@ def render_frame(
         else:
             fill = _lerp_color((45, 55, 70), (195, 70, 85), -act_v)
             outline = (165, 175, 195)
-        draw.ellipse([hid_x - 10, cy - 10, hid_x + 10, cy + 10], fill=fill, outline=outline, width=2)
+        draw.ellipse([hid_x - 9, cy - 9, hid_x + 9, cy + 9], fill=fill, outline=outline, width=2)
         draw.text((hid_x - 7, cy - 5), f"H{j}", fill=(15, 18, 25) if act_v > 0.4 else (225, 232, 245), font=font)
         lbl_col = (120, 245, 175) if act_v > 0.4 else (175, 185, 205)
-        draw.text((hid_x - 30, cy + 11), HIDDEN_LABELS[j], fill=lbl_col, font=font)
+        draw.text((hid_x - 30, cy + 10), HIDDEN_LABELS[j], fill=lbl_col, font=font)
 
     for k in range(4):
         cy = out_ys[k]
@@ -200,7 +200,7 @@ def render_frame(
         draw.text((out_x + 17, cy + 2), f"{p_val*100:4.0f}%", fill=(220, 230, 245), font=font)
 
     draw.rectangle([ox + 10, total_h - 26, total_w - 10, total_h - 6], fill=(28, 34, 48), outline=(60, 72, 95))
-    draw.text((ox + 16, total_h - 21), "Edges: +Blue/Green, -Red | Nodes: Green=+1 | 276 Params", fill=(165, 180, 205), font=font)
+    draw.text((ox + 16, total_h - 21), "Edges: +Blue/Green, -Red | Nodes: Green=+1 | 308 Params", fill=(165, 180, 205), font=font)
 
     return img
 
@@ -230,7 +230,7 @@ def probe_ram(stage: str):
             else:
                 row_chars.append(".")
         print(f"  row {ty:2d} | {''.join(row_chars)}")
-    print("Extracted 12-input feature vector:", np.round(x, 3))
+    print("Extracted 14-input feature vector:", np.round(x, 3))
     env.close()
 
 
@@ -245,6 +245,8 @@ def run_episode(
     show_nn: bool = True,
     debug: bool = False,
     death_trace: bool = False,
+    score_report: bool = False,
+    stop_after_stage: bool = False,
 ):
     obs_rgb, info = _env_reset(env)
     prev_state = None
@@ -254,6 +256,10 @@ def run_episode(
     max_x = 0
     flag_get = False
     prev_life = int(info.get("life", 2))
+    start_world = None
+    start_stage = None
+    prev_score = int(info.get("score", 0))
+    prev_pwr_active = False
     trace_buf = deque(maxlen=15)
     frame_skip = max(1, int(frame_skip))
 
@@ -306,15 +312,39 @@ def run_episode(
         total_reward += reward
         steps += 1
 
+        cur_pwr_active = (len(prev_state["ram_state"]["powerups"]) > 0) if prev_state is not None else False
+        if score_report and cur_pwr_active and not prev_pwr_active:
+            p0 = prev_state["ram_state"]["powerups"][0]
+            print(
+                f"  [POWERUP SPAWNED] step={steps:4d} X={int(info.get('x_pos', 0)):4d} "
+                f"pwr_sprite=({p0['x']},{p0['y']},type=0x{p0['type']:02X})"
+            )
+        prev_pwr_active = cur_pwr_active
+        cur_score = int(info.get("score", prev_score))
+        if score_report and cur_score > prev_score:
+            print(
+                f"  [SCORE +{cur_score - prev_score:4d} -> {cur_score:6d}] "
+                f"step={steps:4d} X={int(info.get('x_pos', 0)):4d} Y={int(info.get('y_pos', 0)):3d} "
+                f"pwr={int(env.unwrapped.ram[0x0756])} flag={info.get('flag_get', False)}"
+            )
+        prev_score = cur_score
         x_pos = int(info.get("x_pos", prev_state["mario_x"]))
         if x_pos > max_x:
             max_x = x_pos
+        if start_world is None and "world" in info:
+            start_world = int(info["world"])
+            start_stage = int(info["stage"])
         if info.get("flag_get", False):
             flag_get = True
+        stage_advanced = (
+            stop_after_stage
+            and start_world is not None
+            and (int(info.get("world", start_world)) != start_world or int(info.get("stage", start_stage)) != start_stage)
+        )
 
         # Do NOT break early on flag_get: let Mario slide down the flagpole,
         # walk all the way into the castle, and tally the full time bonus!
-        if terminated or truncated or (collect_frames and len(frames) >= max_frames):
+        if terminated or truncated or stage_advanced or (collect_frames and len(frames) >= max_frames):
             if collect_frames and len(frames) < max_frames:
                 frames.append(render_frame(obs_rgb, x, h1, probs, p_idx, weights, info, show_nn=show_nn))
             if death_trace and not flag_get:
@@ -343,6 +373,8 @@ def main():
     parser.add_argument("--probe-ram", action="store_true")
     parser.add_argument("--debug-episode", action="store_true")
     parser.add_argument("--death-trace", action="store_true", help="Print last 15 frames if Mario does not reach the castle")
+    parser.add_argument("--score-report", action="store_true", help="Print each score-gain event with X/Y/powerup")
+    parser.add_argument("--stop-after-stage", action="store_true", help="Stop right after entering the castle & advancing stage (for SuperMarioBros-v0 full flagpole/time bonus)")
     parser.add_argument("--render-episode", action="store_true")
     parser.add_argument("--no-nn", action="store_true", help="Render gameplay only (512x480) without neural network panel")
     parser.add_argument("--save-gif", type=str, default="mario_episode.gif")
@@ -377,6 +409,7 @@ def main():
                 max_frames=args.max_frames,
                 frame_skip=args.frame_skip,
                 show_nn=show_nn,
+                stop_after_stage=args.stop_after_stage,
             )
             gif_path = args.save_gif if os.path.isabs(args.save_gif) else os.path.join(out_dir, args.save_gif)
             duration_ms = int(round(1000.0 / max(1, args.fps)))
@@ -403,7 +436,7 @@ def main():
         results = []
         flags = 0
         for ep in range(args.episodes):
-            res = run_episode(env, weights, max_steps=args.max_steps, deterministic=not args.stochastic, death_trace=args.death_trace)
+            res = run_episode(env, weights, max_steps=args.max_steps, deterministic=not args.stochastic, death_trace=args.death_trace, score_report=args.score_report, stop_after_stage=args.stop_after_stage)
             results.append(res)
             if res["flag_get"]:
                 flags += 1

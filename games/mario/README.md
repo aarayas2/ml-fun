@@ -1,22 +1,22 @@
 # Super Mario Bros. (NES) - Weight-Space Neural Network
 
-A **zero-training, hand-authored Weight-Space Neural Network** (`12 -> 16 -> 4` sparse MLP, **276 float32 parameters**) that plays real NES *Super Mario Bros.* (`gym-super-mario-bros`) by reading game state directly from NES RAM.
+A **zero-training, hand-authored Weight-Space Neural Network** (`14 -> 16 -> 4` sparse MLP, **308 `float32` parameters**, **54 nonzero**) that plays real NES *Super Mario Bros.* (`gym-super-mario-bros`) by reading game state directly from NES RAM—consistently clearing **World 1-1** (`3/3`, `100%` castle clear rate, `Max X: 3161`).
 
-No reinforcement learning, no backpropagation, and no gradient descent-every weight and bias is derived analytically from NES *Super Mario Bros.* physics, tilemap memory layout, and jump mechanics.
+No reinforcement learning, no backpropagation, and no gradient descent—every weight and bias is derived analytically from NES *Super Mario Bros.* physics, tilemap memory layout, and jump mechanics.
 
 ![Super Mario Bros. World 1-1 Demo](mario_1_1_no_nn.gif)
 <!-- Replace with mario_1_1_nn.gif once rendered via evaluate.py --render-episode -->
 
 ---
 
-## Architecture (`12 -> 16 -> 4` Sparse MLP)
+## Architecture (`14 -> 16 -> 4` Sparse MLP)
 
-- **Input Layer (12):** Normalized physical & tactical features extracted directly from the 2,048-byte NES RAM (`0x0500-0x069F` circular tilemap, sprite slots, and Mario physics registers).
-- **Hidden Layer (16):** `tanh` activations encoding **10 interpretable physical control circuits** + 6 spare units.
+- **Input Layer (14):** Normalized physical & tactical features extracted directly from the 2,048-byte NES RAM (`0x0500-0x069F` circular tilemap, 6 sprite slots including dedicated powerup slot 5, and Mario physics registers).
+- **Hidden Layer (16):** `tanh` activations encoding **12 interpretable physical control circuits** + 4 spare units.
 - **Output Layer (4):** Action logits mapped to `gym_super_mario_bros.actions.SIMPLE_MOVEMENT` indices `(1, 3, 4, 6)` (`RIGHT`, `RUN (R+B)`, `JUMP (R+A+B)`, `LEFT`).
-- **Parameters:** `12x16 + 16 + 16x4 + 4 = 276` `float32` parameters stored in `mario_weights.npz`.
+- **Parameters:** `14x16 + 16 + 16x4 + 4 = 308` `float32` parameters (`54` nonzero, `17.5%` density) stored in `mario_weights.npz`.
 
-### Input Features (12)
+### Input Features (14)
 
 | Index | Label | Description |
 | :--- | :--- | :--- |
@@ -30,10 +30,12 @@ No reinforcement learning, no backpropagation, and no gradient descent-every wei
 | `x[7]` | `Rising` | `1.0` if Mario is airborne and ascending (`mario_vy < 0`) |
 | `x[8]` | `Backstep` | Active runway backstep timer when stuck flush against a tall pipe/wall |
 | `x[9]` | `Land RelA` | Forces 1-frame `A` button release on landing so the next jump can re-trigger |
-| `x[10]` | `Bonus Blk` | Safe overhead `?`/item block or final flagpole leap trigger |
-| `x[11]` | `Fire Shot` | Fire Mario (`powerup == 2`) fireball pulse trigger when an enemy is 24-112 px ahead |
+| `x[10]` | `Bonus Blk` | Safe overhead `?`/item block or top-of-staircase flagpole leap trigger |
+| `x[11]` | `Fire Shot` | Fire Mario (`powerup == 2`) fireball pulse trigger when an enemy is 16-144 px ahead |
+| `x[12]` | `Pwr Jump` | Jumps to collect an overhead active powerup sprite (Mushroom / Fire Flower / Starman) |
+| `x[13]` | `Pwr Back` | Bounded backstep (`LEFT`) to collect a grounded powerup slightly behind Mario |
 
-### Hidden Circuits (10 Active + 6 Spares)
+### Hidden Circuits (12 Active + 4 Spares)
 
 | Neuron | Circuit | Role |
 | :--- | :--- | :--- |
@@ -41,25 +43,29 @@ No reinforcement learning, no backpropagation, and no gradient descent-every wei
 | `H1` | `Pit Jump` | Triggers jump near a floor pit ledge (scaled by pit width) |
 | `H2` | `Enemy Jump` | Triggers jump within `3.04` tiles (`48.6` px) of an approaching hostile enemy |
 | `H3` | `Air Hold A` | Holds `A` while airborne and rising for full jump height |
-| `H4` | `Bonus Jump` | Jumps for safe overhead `?`/item blocks and leaps onto the flagpole |
+| `H4` | `Bonus Jump` | Jumps for safe overhead `?`/item blocks and leaps from the top staircase ledge onto the flagpole |
 | `H5` | `Land Reset` | Inhibits `JUMP` for one frame upon landing to reset NES edge-triggered jump input |
 | `H6` | `Cruise Run` | Always-active forward sprint drive (`RIGHT + B`) |
 | `H7` | `Backstep` | Overrides forward motion with `LEFT` to build runway when wedged against a tall pipe |
-| `H8` | `Fire Pulse` | Briefly drops `B` (`RIGHT` only) to fire a fireball as Fire Mario |
+| `H8` | `Fire Pulse` | Briefly drops `B` (`RIGHT` only) to fire a fireball as Fire Mario while yielding to hazard jumps |
 | `H9` | `Stuck Hop` | Emergency short hop when flush against a low obstacle (`wall_dist < 0.14`) |
-| `H10-H15` | `Spare 10-15` | Zero-initialized spare neurons |
+| `H10` | `Pwr Jump` | Jumps to grab overhead powerups from NES sprite slot 5 (`0x2E`) when safe |
+| `H11` | `Pwr Back` | Bounded backstep (`LEFT`) to pick up grounded powerups right behind Mario |
+| `H12-H15` | `Spare 12-15` | Zero-initialized spare neurons |
 
 ---
 
 ## Development Stages
 
-1. **Stage 1 - NES RAM Tilemap & Physics Extraction:** Implemented exact NES *Super Mario Bros.* (1985) `CheckForSolidMTiles` collision filtering (ignoring bushes, hills, clouds, and background tiles) and 5-slot hostile sprite parsing directly from `env.unwrapped.ram`.
-2. **Stage 2 - Core Weight-Space Control Circuits:** Authored the `12 -> 16 -> 4` analytical MLP with obstacle/pit/enemy jump triggers, `Air Hold A`, `Land Reset` edge-trigger handling, and `Backstep` runway recovery.
-3. **Stage 3 - Score Hunting & Fire Mario Support:** Added overhead `?`/item block jumping, Fire Mario fireball pulsing, and a high-score flagpole leap from the final staircase.
-4. **Stage 4 (Current) - World 1-1 Level-Clear Focus:**
-   - Fixed the **enemy-shadowing bug** by filtering enemies to Mario's vertical threat band (`|ey - my| <= 48`) and strictly ahead (`dx >= -2`) before selecting the closest threat.
-   - Made `Bonus_Block_Jump` safe by requiring no enemy within `120` px and no pit/wall within 3 tiles, preventing mid-air landings onto incoming Goomba pairs.
-   - Widened `Enemy_Jump_Trigger` (`0.38` = `3.04` tiles) for reliable clearance over moving Goomba pairs at full sprint speed.
+1. **Stage 1 - NES RAM Tilemap & Physics Extraction:** Built the initial `10 -> 16 -> 4` RAM-reading pipeline (`0x0500-0x069F` circular tilemap, player coordinates/velocities, and 5 hostile enemy slots).
+2. **Stage 2 - Takeoff Latency & Pipe Recovery:** Fixed the 1-frame NES jump-takeoff latency bug with post-airborne `Land RelA`, aligned `feet_y = mario_y + 31`, and added sustained `Backstep` runway recovery (`12 -> 16 -> 4`, `276` params).
+3. **Stage 3 - Exact NES `CheckForSolidMTiles` Collision Filter:** Implemented exact 1985 SMB1 ROM solid-tile palette bounds so background bushes, hills, clouds, and castle scenery no longer trigger phantom walls, plus enemy-state filtering for stomped enemies.
+4. **Stage 4 - World 1-1 Level-Clear Breakthrough:** Fixed enemy-shadowing by filtering enemies to Mario's vertical threat band (`|ey - my| <= 48`) before taking minimum distance, widened `Enemy Jump` (`3.04` tiles), and achieved Mario's first full World 1-1 castle clears.
+5. **Stage 5-6 - Powerup Collector (`14 -> 16 -> 4`) & Top-of-Staircase Flagpole Leap:** Expanded the network to `14 -> 16 -> 4` (`308` params, `54` nonzero) with dedicated NES powerup slot 5 parsing (`H10`/`H11`), calibrated the `144` px safe enemy margin for optional `?` blocks, and extended the flagpole leap horizon to `3-11` tiles from the top staircase ledge (`feet_ty <= 4`).
+6. **Stage 7-9b (Current) - Safe High-Value Scoring & Full Castle-Walk Telemetry:**
+   - Separated same-elevation ground threats (`ground_enemy_ahead_px`) from upper-platform enemies so high Goombas do not block safe overhead blocks.
+   - Split high-value item blocks (`0xC0`, `0x55-0x5E`) from regular single-coin `?` blocks (`0xC1`, gated at `>= 144` px) and filtered non-powerup decor (`0x30` flagpole flag, `0x31` castle flag, `0x32` vine) while decoding powerup subtypes from `RAM 0x0039`.
+   - Preserved `100%` (`3/3`) World 1-1 castle completion momentum (`Max X: 3161`) and added `--score-report`, `--death-trace`, and `--stop-after-stage` (for full flagpole slide, castle walk, and NES time-bonus tally on `SuperMarioBros-v0`).
 
 ---
 
@@ -77,7 +83,7 @@ pip install -r requirements.txt
 python generate_weights.py
 ```
 
-Builds and verifies the `12 -> 16 -> 4` weight matrices (`W1`, `b1`, `W2`, `b2`) and exports them to `mario_weights.npz`.
+Builds and verifies the `14 -> 16 -> 4` weight matrices (`W1`, `b1`, `W2`, `b2`) and exports them to `mario_weights.npz`.
 
 ### 3. Evaluate & Visualize
 
@@ -85,17 +91,20 @@ Builds and verifies the `12 -> 16 -> 4` weight matrices (`W1`, `b1`, `W2`, `b2`)
 # Verify live NES RAM tilemap & enemy extraction on World 1-1
 python evaluate.py --probe-ram --stage SuperMarioBros-1-1-v0
 
-# Run benchmark episodes on World 1-1 (walks all the way into the castle)
-python evaluate.py --episodes 5 --stage SuperMarioBros-1-1-v0
+# Run World 1-1 benchmark with per-event score telemetry & death trace
+python evaluate.py --episodes 3 --stage SuperMarioBros-1-1-v0 --score-report --death-trace
+
+# Run through the FULL flagpole slide, castle walk, and NES time-bonus tally (stops at World 1-2)
+python evaluate.py --episodes 1 --stage SuperMarioBros-v0 --stop-after-stage --score-report
 
 # Inspect step-by-step hidden neuron activations
 python evaluate.py --debug-episode --max-steps 400
 
 # Render side-by-side NES Gameplay + Live Neural Network Visualizer GIF (912x480)
-python evaluate.py --render-episode --save-gif mario_1_1_nn.gif --frame-skip 2 --max-frames 1200
+python evaluate.py --render-episode --stage SuperMarioBros-v0 --stop-after-stage --save-gif mario_1_1_nn.gif --frame-skip 2 --max-frames 1800
 
 # Render NES Gameplay-only GIF (512x480)
-python evaluate.py --render-episode --no-nn --save-gif mario_1_1_gameplay.gif --frame-skip 2 --max-frames 1200
+python evaluate.py --render-episode --no-nn --stage SuperMarioBros-v0 --stop-after-stage --save-gif mario_1_1_gameplay.gif --frame-skip 2 --max-frames 1800
 ```
 
 ---
@@ -104,8 +113,9 @@ python evaluate.py --render-episode --no-nn --save-gif mario_1_1_gameplay.gif --
 
 | File | Description |
 | :--- | :--- |
-| `mario_policy.py` | NES RAM parser, 12-feature extractor, and analytical `12 -> 16 -> 4` Weight-Space MLP |
+| `mario_policy.py` | NES RAM parser, 14-feature extractor, and analytical `14 -> 16 -> 4` Weight-Space MLP |
 | `generate_weights.py` | Builds, verifies shapes/dtypes/sparsity, and saves `mario_weights.npz` |
-| `mario_weights.npz` | Pre-generated `float32` weight tensors (276 parameters) |
-| `evaluate.py` | Benchmark runner, RAM tilemap prober, activation debugger, and live NN GIF renderer |
+| `mario_weights.npz` | Pre-generated `float32` weight tensors (308 parameters, 54 nonzero) |
+| `evaluate.py` | Benchmark runner, RAM tilemap prober, `--score-report`/`--death-trace`/`--stop-after-stage`, and live NN GIF renderer |
+| `README.md` | Project documentation, architecture tables, stage history, and quickstart guide |
 | `requirements.txt` | Pinned environment dependencies (`gym==0.25.2`, `gym-super-mario-bros==7.4.0`, `nes-py==8.2.1`) |

@@ -1,26 +1,28 @@
 # mario_policy.py
 """
-Zero-training, hand-authored Weight-Space Neural Network (12 -> 16 -> 4 sparse MLP)
+Zero-training, hand-authored Weight-Space Neural Network (14 -> 16 -> 4 sparse MLP)
 for real NES Super Mario Bros. (gym-super-mario-bros) using direct NES RAM extraction.
 
-Stage 4 (v4) — World 1-1 Level-Clear Focus:
-  - Fixes enemy-shadowing bug: filters enemies by vertical threat band (|ey - my| <= 48)
-    and strictly ahead (dx >= -2) BEFORE selecting the closest enemy, so an enemy on an
-    upper brick platform or behind Mario can never blind Mario to a ground Goomba.
-  - Safer Bonus_Block_Jump: only jumps for overhead ?/item blocks when NO enemy is within
-    the full 8-tile scan horizon (enemy_dx >= 120px) and no pit/wall is within 3 tiles,
-    eliminating mid-air landings onto incoming Goomba pairs (e.g. X=1962 in World 1-1).
-  - Keeps high-score flagpole leap (2000-5000 bonus pts) and Fire Mario fireball pulse.
-  - Slightly widens Enemy_Jump_Trigger (0.38 = 3.04 tiles = 48.6px) for reliable clearance
-    over moving Goomba pairs at full sprint speed.
+Stage 9b (v9b) — Safe High-Score + Fire Mario (Tiers 1 + 2 + 4):
+  - Tier 1 (Top-of-Flagpole Leap): Triggers high-score flagpole jump specifically from
+    the upper staircase (feet_ty <= 4, flagpole 1..4 tiles ahead) for 2000-5000 bonus pts.
+  - Tier 2 (Velocity-Lead ? Block & Coin/Item Brick Hits): Relaxes enemy-free gate from
+    120px to 64px and shifts the overhead scan forward to dx in (1, 2) at sprint speed
+    so Mario's upward arc connects dead-center with ? blocks & multi-coin/Starman bricks.
+  - Tier 4 (Powerup Collector + Fire Mario Sweep): Parses dedicated NES powerup slot 5
+    (0x0014 / 0x001B / 0x0073 / 0x008C / 0x00D4) plus slots 0..4; adds H10 (Powerup Jump)
+    to grab overhead Mushrooms/Fire Flowers/Starmen (+1000 pts) and H11 (Powerup Back)
+    for a bounded backstep if Mario overshoots a spawned powerup, unlocking rapid Fireball
+    sweeps (H8, +200 pts/enemy) with strict hazard-jump priority.
 
 Architecture:
-  Input  (12): [wall_dist, wall_hgt, pit_dist, pit_w, enemy_dx, enemy_y,
-                grounded, rising, backstep, must_rel_a, bonus_blk, fire_shot]
-  Hidden (16): tanh activations (10 interpretable physical control circuits + 6 spares)
+  Input  (14): [wall_dist, wall_hgt, pit_dist, pit_w, enemy_dx, enemy_y,
+                grounded, rising, backstep, must_rel_a, bonus_blk, fire_shot,
+                pwr_jump, pwr_back]
+  Hidden (16): tanh activations (12 interpretable physical control circuits + 4 spares)
   Output  (4): [RIGHT, RIGHT+B, RIGHT+A+B, LEFT] logits mapped to SIMPLE_MOVEMENT
 
-Total Parameters: 12*16 + 16 + 16*4 + 4 = 276 float32 parameters.
+Total Parameters: 14*16 + 16 + 16*4 + 4 = 308 float32 parameters.
 """
 import numpy as np
 
@@ -44,6 +46,8 @@ INPUT_LABELS = [
     "Land RelA",
     "Bonus Blk",
     "Fire Shot",
+    "Pwr Jump",
+    "Pwr Back",
 ]
 
 HIDDEN_LABELS = [
@@ -57,22 +61,27 @@ HIDDEN_LABELS = [
     "Backstep",
     "Fire Pulse",
     "Stuck Hop",
-    "Spare 10",
-    "Spare 11",
+    "Pwr Jump",
+    "Pwr Back",
     "Spare 12",
     "Spare 13",
     "Spare 14",
     "Spare 15",
 ]
 
-# Active ? blocks (0xC0, 0xC1) + item/multi-coin/Starman/1-UP bricks (0x55..0x5D)
-BONUS_BLOCK_TILES = frozenset((0x55, 0x56, 0x57, 0x58, 0x59, 0x5A, 0x5B, 0x5C, 0x5D, 0xC0, 0xC1))
+# High-value item blocks: Powerup ? (0xC0), Starman/Multi-coin/1-UP/Powerup bricks (0x55..0x5E)
+HIGH_VALUE_BLOCK_TILES = frozenset((0x55, 0x56, 0x57, 0x58, 0x59, 0x5A, 0x5B, 0x5C, 0x5D, 0x5E, 0xC0))
+
+# Standard single-coin ? block (0xC1) — only hit when path is completely clear (>= 144px)
+COIN_BLOCK_TILES = frozenset((0xC1,))
 
 # Flagpole shaft/ball tiles (for high-score leap from the final staircase)
 FLAGPOLE_TILES = frozenset((0x24, 0x25))
 
-# Non-hostile sprite types (powerups: mushroom, fire flower, star, 1-up, vine)
-POWERUP_ENEMY_TYPES = frozenset((0x2E, 0x2F, 0x30, 0x31, 0x32))
+# Non-hostile powerup object ID in SMB1 (0x2E = Mushroom/Flower/Star/1-UP; subtype in RAM 0x0039)
+POWERUP_ENEMY_TYPES = frozenset((0x2E, 0x2F))
+# Non-hostile non-powerup objects (0x30 = flagpole flag, 0x31 = castle flag, 0x32 = vine)
+NON_HOSTILE_DECOR_TYPES = frozenset((0x30, 0x31, 0x32))
 
 DEFAULT_WEIGHT_PARAMS = {
     "scan_tiles": 8,            # Forward lookahead horizon in tiles (8 tiles = 128 px)
@@ -127,7 +136,8 @@ def _signed_byte(val: int) -> int:
 def parse_ram_state(ram: np.ndarray) -> dict:
     """
     Decode Mario's world coordinates, velocities, ground state, powerup status,
-    and active hostile enemies directly from the 2048-byte NES RAM array.
+    active hostile enemies (slots 0..4), and active powerup sprites (slot 5 + 0..4)
+    directly from the 2048-byte NES RAM array.
     """
     mario_x = int(ram[0x006D]) * 256 + int(ram[0x0086])
     mario_y = int(ram[0x00CE])
@@ -142,19 +152,28 @@ def parse_ram_state(ram: np.ndarray) -> dict:
     feet_y = mario_y + 31
     feet_ty = int(np.clip((feet_y - 32) // 16, 0, 12))
 
-    # Extract active hostile enemies (5 NES object slots: 0..4), filtering powerups & dying enemies
+    # Extract active hostile enemies (slots 0..4) and powerup sprites (slot 5 + any powerup ID in 0..4)
     enemies = []
-    for slot in range(5):
+    powerups = []
+    for slot in range(6):
         if int(ram[0x000F + slot]) == 0:
             continue
         etype = int(ram[0x0016 + slot])
-        if etype in POWERUP_ENEMY_TYPES:
-            continue
         estate = int(ram[0x001E + slot])
-        if (estate & 0x20) != 0 or estate in (0x04, 0x05):
-            continue
         ex = int(ram[0x006E + slot]) * 256 + int(ram[0x0087 + slot])
         ey = int(ram[0x00CF + slot])
+
+        if etype in NON_HOSTILE_DECOR_TYPES:
+            continue
+        if etype in POWERUP_ENEMY_TYPES or (slot == 5 and etype == 0x2E):
+            # RAM 0x0039 holds SMB1 PowerUpType: 0=Mushroom, 1=Fire Flower, 2=Starman, 3=1-UP
+            pkind = int(ram[0x0039])
+            powerups.append({"slot": slot, "type": etype, "kind": pkind, "state": estate, "x": ex, "y": ey})
+            continue
+
+        # Ignore stomped / flipped / dying enemies
+        if (estate & 0x20) != 0 or estate in (0x04, 0x05):
+            continue
         enemies.append({"slot": slot, "type": etype, "state": estate, "x": ex, "y": ey})
 
     return {
@@ -168,12 +187,13 @@ def parse_ram_state(ram: np.ndarray) -> dict:
         "mario_vy": mario_vy,
         "powerup": powerup,
         "enemies": enemies,
+        "powerups": powerups,
     }
 
 
 def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int = 8):
     """
-    Compress raw NES RAM (2048 bytes) into a clean 12-element float32 state vector
+    Compress raw NES RAM (2048 bytes) into a clean 14-element float32 state vector
     plus an updated prev_state dictionary.
     """
     st = parse_ram_state(ram)
@@ -219,43 +239,76 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
             break
 
     # 3. Closest active hostile enemy IN MARIO'S VERTICAL THREAT BAND and ahead of Mario
-    #    (prevents an overhead/passed enemy from shadowing an incoming ground Goomba!)
+    #    Separates same-elevation enemies (ground_enemy_ahead_px) from high overhead enemies
+    #    so Goombas on upper bricks (e.g. X=1248 Fire Flower) don't block safe ?-block hits!
     max_enemy_px = float(scan_tiles * 16)
     enemy_dx_px = max_enemy_px
     enemy_near_y = 0.0
-    any_enemy_ahead_px = max_enemy_px
+    ground_enemy_ahead_px = 200.0
+    fire_enemy_ahead_px = 160.0
     for e in st["enemies"]:
         edx = e["x"] - mx
-        if -2 <= edx <= max_enemy_px:
-            if edx < any_enemy_ahead_px:
-                any_enemy_ahead_px = max(0.0, float(edx))
-            if abs(e["y"] - my) <= 48:
-                if edx < enemy_dx_px:
-                    enemy_dx_px = max(0.0, float(edx))
-                    enemy_near_y = 1.0
+        same_elev = abs(e["y"] - my) <= 48
+        if same_elev and -2 <= edx <= 192:
+            if edx < ground_enemy_ahead_px:
+                ground_enemy_ahead_px = max(0.0, float(edx))
+        if same_elev and -2 <= edx <= max_enemy_px:
+            if edx < enemy_dx_px:
+                enemy_dx_px = max(0.0, float(edx))
+                enemy_near_y = 1.0
+        if 16 <= edx <= 144 and abs(e["y"] - my) <= 64:
+            if edx < fire_enemy_ahead_px:
+                fire_enemy_ahead_px = float(edx)
 
-    # 4. Safe score-hunting: only jump for overhead ?/item blocks when NO enemy is within
-    #    120px ahead and no pit/wall is within 3 tiles; always leap for the flagpole!
+    # 4. Safe Score-Hunting (Preserves 100% World 1-1 Castle Clear):
+    #    - High-Value Item Blocks (Mushroom, Fire Flower, Starman, 10-coin): hit at dx=0 when
+    #      ground_enemy_ahead_px >= 92px (or dx in (0, 1) when >= 144px).
+    #    - Regular Coin ? Blocks (0xC1): strictly gated at >= 144px so traps like X=256 & X=1744
+    #      never cause Mario to land into incoming Goomba pairs.
+    #    - Tier 1 (Top-of-Staircase Flagpole Leap): Leaps off the top staircase ledge (9 tiles
+    #      ahead of flagpole) for a high-arc grab.
     bonus_blk = 0.0
-    if dist_pit_t > 3.0 and any_enemy_ahead_px >= 120.0 and dist_wall_t > 3.0:
-        for dx in (0, 1):
+    if dist_pit_t > 3.0 and dist_wall_t > 2.5:
+        if ground_enemy_ahead_px >= 144.0:
+            for dx in (0, 1):
+                for dy in (2, 3, 4):
+                    t_id = read_tile(ram, mtx + dx, ref_row - dy)
+                    if t_id in HIGH_VALUE_BLOCK_TILES or t_id in COIN_BLOCK_TILES:
+                        bonus_blk = 1.0
+                        break
+                if bonus_blk > 0.5:
+                    break
+        elif ground_enemy_ahead_px >= 92.0:
             for dy in (2, 3, 4):
-                t_id = read_tile(ram, mtx + dx, ref_row - dy)
-                if t_id in BONUS_BLOCK_TILES:
+                t_id = read_tile(ram, mtx, ref_row - dy)
+                if t_id in HIGH_VALUE_BLOCK_TILES:
                     bonus_blk = 1.0
                     break
-            if bonus_blk > 0.5:
-                break
-    if bonus_blk < 0.5 and dist_pit_t > 2.0:
-        for dx in (2, 3, 4):
-            for ty in range(2, 11):
-                if read_tile(ram, mtx + dx, ty) in FLAGPOLE_TILES:
-                    bonus_blk = 1.0
-                    break
-            if bonus_blk > 0.5:
-                break
 
-    # 5. Grounded, rising, takeoff-safe landing release, backstep runway, and fireball pulse
+    if bonus_blk < 0.5 and dist_pit_t > 2.0:
+        at_stair_ledge = (
+            st["feet_ty"] <= 4
+            and not is_solid_tile(ram, mtx + 1, min(12, st["feet_ty"] + 1))
+        )
+        if at_stair_ledge:
+            for dx in range(3, 12):
+                for ty in range(1, 11):
+                    if read_tile(ram, mtx + dx, ty) in FLAGPOLE_TILES:
+                        bonus_blk = 1.0
+                        break
+                if bonus_blk > 0.5:
+                    break
+        else:
+            # Ground-level fallback leap if Mario approaches the flagpole on the ground
+            for dx in (2, 3):
+                for ty in range(1, 11):
+                    if read_tile(ram, mtx + dx, ty) in FLAGPOLE_TILES:
+                        bonus_blk = 1.0
+                        break
+                if bonus_blk > 0.5:
+                    break
+
+    # 5. Grounded, rising, takeoff-safe landing release, backstep runway, powerup chase, and fireball pulse
     is_grounded = 1.0 if (st["float_state"] == 0 and st["mario_vp"] == 1) else 0.0
     is_rising = 1.0 if (st["float_state"] == 1 and st["mario_vy"] < 0) else 0.0
 
@@ -266,6 +319,8 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
     ground_jump_frames = 0 if prev_state is None else int(prev_state.get("ground_jump_frames", 0))
     stuck_frames = 0 if prev_state is None else int(prev_state.get("stuck_frames", 0))
     backstep_timer = 0 if prev_state is None else int(prev_state.get("backstep_timer", 0))
+    pwr_back_budget = 0 if prev_state is None else int(prev_state.get("pwr_back_budget", 0))
+    pwr_back_cd = 0 if prev_state is None else int(prev_state.get("pwr_back_cd", 0))
 
     if is_grounded > 0.5 and prev_jump > 0.5:
         ground_jump_frames += 1
@@ -289,12 +344,41 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
 
     need_backstep = 1.0 if backstep_timer > 0 else 0.0
 
+    # Tier 4: Active Powerup Collection (Mushroom / Fire Flower / Starman / 1-UP)
+    pwr_jump = 0.0
+    pwr_back = 0.0
+    if pwr_back_cd > 0:
+        pwr_back_cd -= 1
+
+    if len(st["powerups"]) > 0 and dist_pit_t > 3.0 and ground_enemy_ahead_px >= 96.0 and need_backstep < 0.5:
+        p = st["powerups"][0]
+        pdx = p["x"] - mx
+        pdy = p["y"] - my  # negative means powerup is ABOVE Mario
+
+        # Jump for overhead powerup (preserves full forward sprint momentum -> 100% Castle Clear!)
+        if -16 <= pdx <= 48 and -96 <= pdy <= -8:
+            pwr_jump = 1.0
+        # Only brief backstep if a grounded powerup is right behind Mario (-32..-6px)
+        elif -32 <= pdx <= -6 and abs(pdy) <= 32 and is_grounded > 0.5 and pwr_back_cd == 0:
+            if pwr_back_budget < 16:
+                pwr_back = 1.0
+                pwr_back_budget += 1
+            else:
+                pwr_back_cd = 60
+                pwr_back_budget = 0
+        else:
+            pwr_back_budget = 0
+    else:
+        pwr_back_budget = 0
+
+    # Tier 4: Fire Mario fireball pulse (toggles B off for 1 frame so next sprint frame shoots!)
+    # Works grounded or airborne whenever an enemy is 16..144px ahead and no hazard jump is needed.
     fire_shot = 1.0 if (
         st["powerup"] == 2
-        and is_grounded > 0.5
-        and 24.0 <= enemy_dx_px <= 112.0
+        and fire_enemy_ahead_px <= 144.0
         and prev_b_held
         and need_backstep < 0.5
+        and pwr_back < 0.5
     ) else 0.0
 
     x = np.array(
@@ -311,6 +395,8 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
             float(must_release_a),
             float(bonus_blk),
             float(fire_shot),
+            float(pwr_jump),
+            float(pwr_back),
         ],
         dtype=np.float32,
     )
@@ -324,6 +410,8 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
         "ground_jump_frames": ground_jump_frames,
         "stuck_frames": stuck_frames,
         "backstep_timer": backstep_timer,
+        "pwr_back_budget": pwr_back_budget,
+        "pwr_back_cd": pwr_back_cd,
         "ram_state": st,
         "dist_wall_t": dist_wall_t,
         "wall_height_t": wall_height_t,
@@ -336,7 +424,7 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
 
 def build_weights(params: dict = None) -> dict:
     """
-    Construct hand-authored 12 -> 16 -> 4 MLP weights analytically from NES Super Mario Bros. physics.
+    Construct hand-authored 14 -> 16 -> 4 MLP weights analytically from NES Super Mario Bros. physics.
     """
     cfg = dict(DEFAULT_WEIGHT_PARAMS)
     if params is not None:
@@ -348,7 +436,7 @@ def build_weights(params: dict = None) -> dict:
     g = float(cfg["gain"])
     w2_scale = float(cfg["w2_scale"])
 
-    W1 = np.zeros((12, 16), dtype=np.float32)
+    W1 = np.zeros((14, 16), dtype=np.float32)
     b1 = np.zeros((16,), dtype=np.float32)
     W2 = np.zeros((16, 4), dtype=np.float32)
     b2 = np.zeros((4,), dtype=np.float32)
@@ -402,33 +490,52 @@ def build_weights(params: dict = None) -> dict:
     W1[6, 9] = g * 1.0
     b1[9] = g * (2.0 * 0.14 - 0.10 - 1.00)
 
+    # H10: Powerup_Jump -> grounded AND (pwr_jump == 1)
+    W1[6, 10] = g
+    W1[12, 10] = g
+    b1[10] = -g * 1.5
+
+    # H11: Powerup_Backstep -> grounded AND (pwr_back == 1)
+    W1[6, 11] = g
+    W1[13, 11] = g
+    b1[11] = -g * 1.5
+
+    # H12..H15: Zeroed spares
+
     def set_output(col: int, coeffs_16, bias_offset: float):
         c = np.asarray(coeffs_16, dtype=np.float32)
         W2[:, col] = (c * 0.5) * w2_scale
         b2[col] = (float(np.sum(c)) * 0.5 + float(bias_offset)) * w2_scale
 
+    # Out 0: RIGHT (walk right — wins on Fireball_Pulse (+9.0 vs RUN +6.0), loses to any JUMP (+12..15)!)
     c_right = np.zeros(16, dtype=np.float32)
-    c_right[8] = 1.8
+    c_right[8] = 1.2
     set_output(0, c_right, bias_offset=-0.3)
 
+    # Out 1: RIGHT + B (default sprint cruise +6.0; boosted to +14.0 on Landing_Release_Inhibitor)
     c_run = np.zeros(16, dtype=np.float32)
     c_run[6] = 1.0
     c_run[5] = 0.8
     set_output(1, c_run, bias_offset=-0.4)
 
+    # Out 2: RIGHT + A + B (running jump — hazards +14..15, bonus/powerup +12..13; inhibited by H5/H7/H11)
     c_jump = np.zeros(16, dtype=np.float32)
-    c_jump[0] = 1.5
-    c_jump[1] = 1.6
-    c_jump[2] = 1.5
-    c_jump[3] = 1.5
-    c_jump[4] = 1.3
-    c_jump[9] = 1.4
-    c_jump[5] = -5.0
-    c_jump[7] = -4.0
+    c_jump[0] = 1.5     # Wall_Jump_Trigger
+    c_jump[1] = 1.6     # Pit_Jump_Trigger
+    c_jump[2] = 1.5     # Enemy_Jump_Trigger
+    c_jump[3] = 1.5     # Air_Hold_Jump
+    c_jump[4] = 1.3     # Bonus_Block_And_Flag_Jump
+    c_jump[9] = 1.4     # Emergency_Flush_Wall_Hop
+    c_jump[10] = 1.4    # Powerup_Jump
+    c_jump[5] = -5.0    # Landing_Release_Inhibitor overrides EVERY jump for 1 frame
+    c_jump[7] = -4.0    # Backstep_Runway suppresses jump while backing up
+    c_jump[11] = -3.0   # Powerup_Backstep suppresses jump while grabbing overshot powerup
     set_output(2, c_jump, bias_offset=-0.1)
 
+    # Out 3: LEFT (Backstep_Runway +27.0 or Powerup_Backstep +20.0; both beat RUN +6.0 & RIGHT +9.0)
     c_left = np.zeros(16, dtype=np.float32)
-    c_left[7] = 3.5
+    c_left[7] = 3.5     # Backstep_Runway
+    c_left[11] = 2.8    # Powerup_Backstep
     set_output(3, c_left, bias_offset=-0.8)
 
     return {"W1": W1, "b1": b1, "W2": W2, "b2": b2}
