@@ -4,7 +4,7 @@ A **zero-training, hand-authored Weight-Space Neural Network** (`12 -> 16 -> 4` 
 
 No reinforcement learning, no backpropagation, and no gradient descent-every weight and bias is derived analytically from NES *Super Mario Bros.* physics, tilemap memory layout, and jump mechanics.
 
-![Super Mario Bros. World 1-1 Demo](mario_1_1_no_nn.jpg)
+![Super Mario Bros. World 1-1 Demo](mario_1_1_no_nn.gif)
 <!-- Replace with mario_1_1_nn.gif once rendered via evaluate.py --render-episode -->
 
 ---
