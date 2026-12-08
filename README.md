@@ -35,3 +35,14 @@ A minimal **66-parameter** (`30` nonzero `float32` weights) analytical MLP built
 * **Priority Control Circuits (`Hidden` & `Output`):** Wires 6 interpretable `tanh` units (`Drop Trigger`, `Ceiling Guard`, `Ground Reflex`, `Dive Rescue`, `Upward Brake`, `Sky Guard`) with an exact priority hierarchy anchored `18 px` above the bottom pipe lip, producing crisp single-tick `NO_FLAP` vs. `FLAP` decisions alongside a live neural network visualizer.
 
 ![Flappy Bird - Weight Space Neural Network (25 Pipes)](https://github.com/aarayas2/ml-fun/blob/main/games/flappy-bird/flappy_25pipes.gif)
+
+---
+
+### 4. Super Mario Bros. (NES) (`12 -> 16 -> 4`)
+
+A **276-parameter** (`float32` sparse) analytical MLP built across 4 iterative stages for real NES *Super Mario Bros.* (`gym-super-mario-bros`, World 1-1) using direct NES RAM state extraction — [Full README & Code](https://github.com/aarayas2/ml-fun/blob/main/games/mario/README.md):
+* **NES RAM Perception:** Reads Mario's physics registers, 5-slot hostile sprite table, and the `0x0500–0x069F` circular tilemap directly from the 2,048-byte NES RAM—applying exact 1985 `CheckForSolidMTiles` collision rules and vertical threat-band filtering (`|ey - my| <= 48 px`) to compress the game state into a normalized 12-feature vector.
+* **Control Circuits (`Hidden` & `Output`):** Wires 10 interpretable `tanh` circuits (`Wall Jump`, `Pit Jump`, `Enemy Jump`, `Air Hold A`, `Bonus Jump`, `Land Reset`, `Cruise Run`, `Backstep`, `Fire Pulse`, `Stuck Hop`) into 4 `SIMPLE_MOVEMENT` action logits (`RIGHT`, `RUN (R+B)`, `JUMP (R+A+B)`, `LEFT`), handling edge-triggered landing resets, stuck-pipe runway recovery, Fire Mario fireballs, and flagpole leaps alongside a live side-by-side neural network visualizer.
+
+![Super Mario Bros. (NES) - Weight Space Neural Network](https://github.com/aarayas2/ml-fun/blob/main/games/mario/mario_1_1_no_nn.jpg)
+<!-- Swap to mario_1_1_nn.gif once rendered via evaluate.py --render-episode -->
