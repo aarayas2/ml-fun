@@ -38,11 +38,11 @@ A minimal **66-parameter** (`30` nonzero `float32` weights) analytical MLP built
 
 ---
 
-### 4. Super Mario Bros. (NES) (`12 -> 16 -> 4`)
+### 4. Super Mario Bros. (NES) (`14 -> 16 -> 4`)
 
-A **276-parameter** (`float32` sparse) analytical MLP built across 4 iterative stages for real NES *Super Mario Bros.* (`gym-super-mario-bros`, World 1-1) using direct NES RAM state extraction — [Full README & Code](https://github.com/aarayas2/ml-fun/blob/main/games/mario/README.md):
-* **NES RAM Perception:** Reads Mario's physics registers, 5-slot hostile sprite table, and the `0x0500–0x069F` circular tilemap directly from the 2,048-byte NES RAM—applying exact 1985 `CheckForSolidMTiles` collision rules and vertical threat-band filtering (`|ey - my| <= 48 px`) to compress the game state into a normalized 12-feature vector.
-* **Control Circuits (`Hidden` & `Output`):** Wires 10 interpretable `tanh` circuits (`Wall Jump`, `Pit Jump`, `Enemy Jump`, `Air Hold A`, `Bonus Jump`, `Land Reset`, `Cruise Run`, `Backstep`, `Fire Pulse`, `Stuck Hop`) into 4 `SIMPLE_MOVEMENT` action logits (`RIGHT`, `RUN (R+B)`, `JUMP (R+A+B)`, `LEFT`), handling edge-triggered landing resets, stuck-pipe runway recovery, Fire Mario fireballs, and flagpole leaps alongside a live side-by-side neural network visualizer.
+A **308-parameter** (`54` nonzero `float32` weights, `17.5%` density) analytical MLP built across 9 iterative stages (Stage 9b) for real NES *Super Mario Bros.* (`gym-super-mario-bros`, World 1-1) using direct NES RAM state extraction, achieving a **100% (`3/3`) castle clear rate** (`Max X: 3161`) — [Full README & Code](https://github.com/aarayas2/ml-fun/blob/main/games/mario/README.md):
+* **NES RAM Perception:** Reads Mario's physics registers, 6-slot sprite table (5 hostile slots plus dedicated powerup slot 5 with `RAM 0x0039` subtype decoding and non-powerup decor filtering), and the `0x0500–0x069F` circular tilemap directly from the 2,048-byte NES RAM—applying exact 1985 `CheckForSolidMTiles` collision rules, same-elevation vertical threat-band filtering (`|ey - my| <= 48 px`), and high-value vs. regular coin `?`-block splitting to compress the game state into a normalized **14-feature** vector.
+* **Control Circuits (`Hidden` & `Output`):** Wires **12 interpretable `tanh` circuits** (`Wall Jump`, `Pit Jump`, `Enemy Jump`, `Air Hold A`, `Bonus Jump`, `Land Reset`, `Cruise Run`, `Backstep`, `Fire Pulse`, `Stuck Hop`, `Pwr Jump`, `Pwr Back`) into 4 `SIMPLE_MOVEMENT` action logits (`RIGHT`, `RUN (R+B)`, `JUMP (R+A+B)`, `LEFT`), handling edge-triggered landing resets, stuck-pipe runway recovery, powerup collection, Fire Mario fireballs (`16–144 px`), and top-of-staircase flagpole leaps alongside a live side-by-side neural network visualizer (`912 × 480`) and full castle-walk telemetry (`--score-report`, `--death-trace`, `--stop-after-stage`).
 
 ![Super Mario Bros. (NES) - Weight Space Neural Network](https://github.com/aarayas2/ml-fun/blob/main/games/mario/mario_1_1_no_nn.gif)
 <!-- Swap to mario_1_1_nn.gif once rendered via evaluate.py --render-episode -->
