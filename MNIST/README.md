@@ -1,4 +1,3 @@
-```markdown
 # Hand-Authored Weight-Space Neural Network & Warm-Start Fine-Tuning for MNIST
 
 An exploration of **Weight-Space Programming** applied to **MNIST Handwritten Digit Recognition** (`28 x 28` grayscale images, classes `0-9`), built as a two-stage experiment on a fixed, pure-NumPy **`784 -> 32 (tanh) -> 32 (tanh) -> 10`** multilayer perceptron (`26,506` `float32` parameters).
@@ -148,6 +147,4 @@ python evaluate.py --weights mnist_weights_finetuned.npz --debug-sample --index 
 
 # Render 20-sample animated GIF for Stage 2
 python evaluate.py --weights mnist_weights_finetuned.npz --render-gif --save-gif mnist_prediction_finetuned.gif --num-gif-samples 20 --seed 42
-```
-
 ```
