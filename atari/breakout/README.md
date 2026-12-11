@@ -1,6 +1,6 @@
 # MinAtar Breakout: Weight-Space Programming with Gemini Argon
 
-[![BreakOut MinAtar - Weight Space Neural Network](https://github.com/aarayas2/ml-fun/blob/main/atari/breakout/breakout_episode.gif)](https://www.youtube.com/watch?v=Np4_4MhTJyY)
+[![BreakOut MinAtar - Weight Space Neural Network](https://github.com/aarayas2/ml-fun/blob/main/atari/breakout/breakout_episode.gif)](https://www.youtube.com/watch?v=Np4_4MhTJyY)  
 
 [**▶ Click to Watch Video Explainer**](https://www.youtube.com/watch?v=Np4_4MhTJyY)
 
