@@ -1,8 +1,8 @@
 # MinAtar Breakout: Weight-Space Programming with Gemini Argon
 
-![BreakOut MinAtar - Weight Space Neural Network](https://github.com/aarayas2/ml-fun/blob/main/atari/breakout/breakout_episode.gif)
+[![BreakOut MinAtar - Weight Space Neural Network](https://github.com/aarayas2/ml-fun/blob/main/atari/breakout/breakout_episode.gif)](https://www.youtube.com/watch?v=Np4_4MhTJyY)
 
-[![Watch Video Explainer](https://img.youtube.com/vi/Np4_4MhTJyY/0.jpg)](https://www.youtube.com/watch?v=Np4_4MhTJyY)
+**Click to Watch Video Explainer**
 
 Welcome! If you're new to **Weight-Space Programming**, think of it like this: normally, we train a neural network by letting it play a game millions of times and adjusting its numbers (weights) using trial-and-error math (called *gradient descent* or *reinforcement learning*). 
 
