@@ -2,7 +2,7 @@
 
 ![BreakOut MinAtar - Weight Space Neural Network](https://github.com/aarayas2/ml-fun/blob/main/atari/breakout/breakout_episode.gif)
 
-[Zero-Training_AI_for_Breakout video](https://youtu.be/Np4_4MhTJyY)
+[Watch Video Explainer](https://youtu.be/Np4_4MhTJyY)
 
 Welcome! If you're new to **Weight-Space Programming**, think of it like this: normally, we train a neural network by letting it play a game millions of times and adjusting its numbers (weights) using trial-and-error math (called *gradient descent* or *reinforcement learning*). 
 
