@@ -46,3 +46,17 @@ A **308-parameter** (`54` nonzero `float32` weights, `17.5%` density) analytical
 
 ![Super Mario Bros. (NES) - Weight Space Neural Network](https://github.com/aarayas2/ml-fun/blob/main/games/mario/mario_1_1_no_nn.gif)
 <!-- Swap to mario_1_1_nn.gif once rendered via evaluate.py --render-episode -->
+
+---
+
+### 5. MNIST Handwritten Digits (`784 -> 32 -> 32 -> 10`)
+
+A **26,506-parameter** pure-NumPy MLP (`9,516` nonzero hand-authored `float32` weights, `35.9%` density) for `28 x 28` grayscale MNIST digits (`0-9`), built in 2 stages — **Stage 1:** zero-training weight-space programming achieving **26.80% Top-1** (`268/1000`) and **62.70% Top-3** on 1,000 test samples, **Stage 2:** warm-start pure-NumPy Adam fine-tuning for 5 epochs from the hand-authored weights (est. `~92%-94%` Top-1) — [Full README & Code](MNIST/README.md):
+
+- **Geometric Perception (`Hidden 1`):** Wires 32 interpretable linear stroke detectors for horizontal/vertical bars, diagonals, arches, upper/lower loops, hollow-oval cavities, junctions, digit motifs (`1`, `7`, `4`, `2`, `5`), and global mass/symmetry features, kept in the smooth linear regime of `tanh` (`[-0.12, +0.12]`).
+
+- **Digit Combiners & Disambiguators (`Hidden 2` & `Output`):** Uses high-gain saturated `tanh` combiners (`c_gain = 12.0`) for primary digits and handwriting variants, plus 12 pairwise contrast gates (`p_gain = 14.0`) for confusable pairs (`7 vs 1`, `3 vs 5`, `8 vs 3`, `9 vs 4`, `0 vs 8`, etc.), read out as `+20.0` / `+10.0` / `-2.0` / `±8.0` logits. Stage 2 softens `W2` (`0.15x`) and `W3` (`0.10x`) to un-saturate `tanh` and restore gradients, then fine-tunes with an L2 anchor on `W1` to preserve the stroke masks while adapting to real handwriting.
+
+![MNIST Zero-Training Weight-Space Predictions](MNIST/mnist_prediction.gif)
+
+![MNIST Warm-Start Fine-Tuned Predictions](MNIST/mnist_prediction_finetuned.gif)
