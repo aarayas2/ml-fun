@@ -4,7 +4,7 @@ A collection of hands-on machine learning experiments, mini-projects, and unconv
 
 ---
 
-## Atari Breakout: Zero-Training Weight-Space Neural Networks
+## Zero-Training Weight-Space Neural Networks
 
 An exploration of **Weight-Space Programming**—building neural networks completely by hand using spatial geometry, control theory, and game physics, with **zero training**, **no gradient descent**, and **no reinforcement learning rollouts**. Every connection weight and bias in these multilayer perceptrons (MLPs) is analytically authored like a computer program.
 
