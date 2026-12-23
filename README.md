@@ -44,8 +44,12 @@ A **308-parameter** (`54` nonzero `float32` weights, `17.5%` density) analytical
 * **NES RAM Perception:** Reads Mario's physics registers, 6-slot sprite table (5 hostile slots plus dedicated powerup slot 5 with `RAM 0x0039` subtype decoding and non-powerup decor filtering), and the `0x0500–0x069F` circular tilemap directly from the 2,048-byte NES RAM—applying exact 1985 `CheckForSolidMTiles` collision rules, same-elevation vertical threat-band filtering (`|ey - my| <= 48 px`), and high-value vs. regular coin `?`-block splitting to compress the game state into a normalized **14-feature** vector.
 * **Control Circuits (`Hidden` & `Output`):** Wires **12 interpretable `tanh` circuits** (`Wall Jump`, `Pit Jump`, `Enemy Jump`, `Air Hold A`, `Bonus Jump`, `Land Reset`, `Cruise Run`, `Backstep`, `Fire Pulse`, `Stuck Hop`, `Pwr Jump`, `Pwr Back`) into 4 `SIMPLE_MOVEMENT` action logits (`RIGHT`, `RUN (R+B)`, `JUMP (R+A+B)`, `LEFT`), handling edge-triggered landing resets, stuck-pipe runway recovery, powerup collection, Fire Mario fireballs (`16–144 px`), and top-of-staircase flagpole leaps alongside a live side-by-side neural network visualizer (`912 × 480`) and full castle-walk telemetry (`--score-report`, `--death-trace`, `--stop-after-stage`).
 
-![Super Mario Bros. (NES) - Weight Space Neural Network](https://github.com/aarayas2/ml-fun/blob/main/games/mario/mario_1_1_no_nn.gif)
-<!-- Swap to mario_1_1_nn.gif once rendered via evaluate.py --render-episode -->
+| | |
+|---|---|
+| ![Super Mario Bros. World 1-1 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/mario_1_1_no_nn.gif) | ![Super Mario Bros. World 1-2 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/mario_1_2_no_nn.gif) |
+| ![Super Mario Bros. World 1-3 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/mario_1_3_no_nn.gif) | ![Super Mario Bros. World 1-4 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/mario_1_4_no_nn.gif) |
+| ![Super Mario Bros. World 2-1 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/mario_2_1_no_nn.gif) | |
+
 
 ---
 
