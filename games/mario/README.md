@@ -4,10 +4,11 @@ A **zero-training, hand-authored Weight-Space Neural Network** (`17 -> 16 -> 5` 
 
 No reinforcement learning, no backpropagation, and no gradient descent-every weight and bias is derived analytically from NES *Super Mario Bros.* physics, tilemap memory layout, and jump mechanics.
 
-| | | |
-|---|---|---|
-| ![Super Mario Bros. World 1-1 Demo](mario_1_1_no_nn.gif) | ![Super Mario Bros. World 1-2 Demo](mario_1_2_no_nn.gif) | ![Super Mario Bros. World 1-3 Demo](mario_1_3_no_nn.gif) |
-| ![Super Mario Bros. World 1-4 Demo](mario_1_4_no_nn.gif) | ![Super Mario Bros. World 2-1 Demo](mario_2_1_no_nn.gif) | |
+| | |
+|---|---|
+| ![Super Mario Bros. World 1-1 Demo](mario_1_1_no_nn.gif) | ![Super Mario Bros. World 1-2 Demo](mario_1_2_no_nn.gif) |
+| ![Super Mario Bros. World 1-3 Demo](mario_1_3_no_nn.gif) | ![Super Mario Bros. World 1-4 Demo](mario_1_4_no_nn.gif) |
+| ![Super Mario Bros. World 2-1 Demo](mario_2_1_no_nn.gif) | |
 
 ---
 
