@@ -2,7 +2,7 @@
 """
 Real NES Super Mario Bros. (gym-super-mario-bros) evaluator, RAM probe,
 step-by-step activation debugger, and side-by-side Live Neural Network Visualizer
-GIF renderer for the hand-authored 14 -> 16 -> 4 Weight-Space MLP (Stage 2).
+GIF renderer for the hand-authored 17 -> 16 -> 5 Weight-Space MLP (Stage 52).
 
 Usage:
   # 1. Verify NES RAM tilemap & enemy extraction on World 1-1:
@@ -21,9 +21,17 @@ Usage:
   python evaluate.py --render-episode --no-nn --save-gif mario_1_1_gameplay.gif --frame-skip 2 --max-frames 1200
 """
 import argparse
+import contextlib
+import io
 import os
+import warnings
 from collections import deque
 import numpy as np
+
+# Suppress noisy legacy gym 0.25 / gym-super-mario-bros / NumPy deprecation warnings
+warnings.filterwarnings("ignore", category=UserWarning, module=r"gym(\..*)?$")
+warnings.filterwarnings("ignore", category=DeprecationWarning, module=r"gym(\..*)?$")
+warnings.filterwarnings("ignore", message=r".*np\.bool8.*")
 from PIL import Image, ImageDraw, ImageFont
 
 from mario_policy import (
@@ -45,15 +53,21 @@ def make_mario_env(stage: str = "SuperMarioBros-1-1-v0"):
     Create a gym-super-mario-bros environment wrapped with SIMPLE_MOVEMENT.
     Handles both classic gym (0.21-0.25) and newer gym (0.26+) step/reset signatures.
     """
-    import gym_super_mario_bros
-    from gym_super_mario_bros.actions import SIMPLE_MOVEMENT
-    from nes_py.wrappers import JoypadSpace
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            import gym
+            import gym_super_mario_bros
+            from gym_super_mario_bros.actions import SIMPLE_MOVEMENT
+            from nes_py.wrappers import JoypadSpace
+            if hasattr(gym, "logger") and hasattr(gym.logger, "set_level"):
+                gym.logger.set_level(40)
 
-    try:
-        env = gym_super_mario_bros.make(stage, apply_api_compatibility=True, render_mode="rgb_array")
-    except TypeError:
-        env = gym_super_mario_bros.make(stage)
-    env = JoypadSpace(env, SIMPLE_MOVEMENT)
+        try:
+            env = gym_super_mario_bros.make(stage, apply_api_compatibility=True, render_mode="rgb_array")
+        except TypeError:
+            env = gym_super_mario_bros.make(stage)
+        env = JoypadSpace(env, SIMPLE_MOVEMENT)
     return env
 
 
@@ -76,7 +90,7 @@ def _env_step(env, action: int):
 def load_or_build_weights(weights_path: str = "mario_weights.npz") -> dict:
     if weights_path and os.path.exists(weights_path):
         data = np.load(weights_path)
-        if data["W1"].shape == (14, 16):
+        if data["W1"].shape == (17, 16) and data["W2"].shape == (16, 5):
             return {k: np.array(data[k], dtype=np.float32) for k in ("W1", "b1", "W2", "b2")}
     return build_weights()
 
@@ -98,7 +112,7 @@ def render_frame(
 ) -> Image.Image:
     """
     Render a frame:
-      - show_nn=True  (912x480): Left 2x-upscaled NES gameplay (512x480) + Right Live 14 -> 16 -> 4 MLP (400x480)
+      - show_nn=True  (912x480): Left 2x-upscaled NES gameplay (512x480) + Right Live 17 -> 16 -> 5 MLP (400x480)
       - show_nn=False (512x480): 2x-upscaled NES gameplay only
     """
     game_w, game_h = 512, 480
@@ -129,26 +143,26 @@ def render_frame(
 
     draw.line([(game_w, 0), (game_w, total_h)], fill=(65, 75, 95), width=2)
 
-    # ---------------- RIGHT PANEL: LIVE 14 -> 16 -> 4 NEURAL NETWORK ----------------
+    # ---------------- RIGHT PANEL: LIVE 17 -> 16 -> 5 NEURAL NETWORK ----------------
     ox = game_w
-    draw.text((ox + 14, 8), "WEIGHT-SPACE MLP (14 -> 16 -> 4)", fill=(235, 242, 255), font=font)
+    draw.text((ox + 14, 8), "WEIGHT-SPACE MLP (17 -> 16 -> 5)", fill=(235, 242, 255), font=font)
     draw.text((ox + 14, 22), "Real NES RAM | Zero-Training Analytical Weights", fill=(140, 160, 190), font=font)
 
     in_x = ox + 86
     hid_x = ox + 210
     out_x = ox + 314
 
-    in_ys = [46 + i * 29 for i in range(14)]
-    hid_ys = [48 + j * 33 for j in range(12)]
-    out_ys = [115, 195, 275, 355]
+    in_ys = [40 + i * 24 for i in range(17)]
+    hid_ys = [42 + j * 27 for j in range(15)]
+    out_ys = [95, 165, 235, 305, 375]
 
     W1 = weights["W1"]
     W2 = weights["W2"]
-    max_w1 = max(1e-6, float(np.max(np.abs(W1[:, :12]))))
-    max_w2 = max(1e-6, float(np.max(np.abs(W2[:12, :]))))
+    max_w1 = max(1e-6, float(np.max(np.abs(W1[:, :15]))))
+    max_w2 = max(1e-6, float(np.max(np.abs(W2[:15, :]))))
 
-    for i in range(14):
-        for j in range(12):
+    for i in range(17):
+        for j in range(15):
             w = float(W1[i, j])
             if abs(w) < 1e-4:
                 continue
@@ -157,8 +171,8 @@ def render_frame(
             width = 1 + int(round(1.5 * strength))
             draw.line([(in_x, in_ys[i]), (hid_x, hid_ys[j])], fill=col, width=width)
 
-    for j in range(12):
-        for k in range(4):
+    for j in range(15):
+        for k in range(5):
             w = float(W2[j, k])
             if abs(w) < 1e-4:
                 continue
@@ -167,7 +181,7 @@ def render_frame(
             width = 1 + int(round(2.0 * strength))
             draw.line([(hid_x, hid_ys[j]), (out_x, out_ys[k])], fill=col, width=width)
 
-    for i in range(14):
+    for i in range(17):
         cy = in_ys[i]
         val = float(x[i])
         fill = _lerp_color((42, 55, 78), (95, 210, 255), val)
@@ -175,7 +189,7 @@ def render_frame(
         draw.text((ox + 8, cy - 9), INPUT_LABELS[i], fill=(205, 215, 230), font=font)
         draw.text((ox + 8, cy + 1), f"{val:.2f}", fill=(135, 195, 240), font=font)
 
-    for j in range(12):
+    for j in range(15):
         cy = hid_ys[j]
         act_v = float(h1[j])
         if act_v >= 0.0:
@@ -189,7 +203,7 @@ def render_frame(
         lbl_col = (120, 245, 175) if act_v > 0.4 else (175, 185, 205)
         draw.text((hid_x - 30, cy + 10), HIDDEN_LABELS[j], fill=lbl_col, font=font)
 
-    for k in range(4):
+    for k in range(5):
         cy = out_ys[k]
         p_val = float(probs[k])
         is_chosen = (k == policy_idx)
@@ -200,7 +214,7 @@ def render_frame(
         draw.text((out_x + 17, cy + 2), f"{p_val*100:4.0f}%", fill=(220, 230, 245), font=font)
 
     draw.rectangle([ox + 10, total_h - 26, total_w - 10, total_h - 6], fill=(28, 34, 48), outline=(60, 72, 95))
-    draw.text((ox + 16, total_h - 21), "Edges: +Blue/Green, -Red | Nodes: Green=+1 | 308 Params", fill=(165, 180, 205), font=font)
+    draw.text((ox + 16, total_h - 21), "Edges: +Blue/Green, -Red | Nodes: Green=+1 | 373 Params", fill=(165, 180, 205), font=font)
 
     return img
 
@@ -230,7 +244,7 @@ def probe_ram(stage: str):
             else:
                 row_chars.append(".")
         print(f"  row {ty:2d} | {''.join(row_chars)}")
-    print("Extracted 14-input feature vector:", np.round(x, 3))
+    print("Extracted 17-input feature vector:", np.round(x, 3))
     env.close()
 
 
@@ -291,7 +305,7 @@ def run_episode(
 
         if death_trace:
             st = prev_state["ram_state"]
-            enm_str = [(e["x"] - st["mario_x"], e["y"] - st["mario_y"]) for e in st["enemies"][:3]]
+            enm_str = [(e["x"] - st["mario_x"], e["y"] - st["mario_y"], f"0x{e['type']:02X}") for e in st["enemies"][:3]]
             trace_buf.append(
                 f"  step={steps:4d} X={st['mario_x']:4d} Y={st['mario_y']:3d} flt={st['float_state']} vy={st['mario_vy']:+3d} "
                 f"| W=({x[0]:.2f},{x[1]:.2f}) P=({x[2]:.2f},{x[3]:.2f}) E=({x[4]:.2f},{int(x[5])}) B={int(x[10])} "
