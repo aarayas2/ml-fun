@@ -1,8 +1,7 @@
-# Super Mario Bros. (NES) - Weight-Space Neural Network
+# Super Mario Bros. (NES) — Weight-Space Neural Network (Stage 53)
 
-A **zero-training, hand-authored Weight-Space Neural Network** (`17 -> 16 -> 5` sparse MLP, **373 `float32` parameters**, **65 nonzero**, `17.4%` density) that plays real NES *Super Mario Bros.* (`gym-super-mario-bros`) directly from NES RAM. **Worlds 1-1, 1-2, 1-4, and 2-1** all clear at 100%.
+A **zero-training, hand-authored Weight-Space Neural Network** (`32 -> 24 -> 5` sparse MLP, **917 `float32` parameters**, **115 nonzero**, `12.5%` density) that plays real NES *Super Mario Bros.* (`gym-super-mario-bros`) directly from NES RAM. **Worlds 1-1, 1-2, 1-3, 1-4, and 2-1** all clear at 100%.
 
-No reinforcement learning, no backpropagation, and no gradient descent-every weight and bias is derived analytically from NES *Super Mario Bros.* physics, tilemap memory layout, and jump mechanics.
 
 | | |
 |---|---|
@@ -12,79 +11,108 @@ No reinforcement learning, no backpropagation, and no gradient descent-every wei
 
 ---
 
-## Architecture (`12 -> 16 -> 4` Sparse MLP)
+## Verified Benchmark Results (Stage 53)
 
-- **Input Layer (12):** Normalized physical & tactical features extracted directly from the 2,048-byte NES RAM (`0x0500-0x069F` circular tilemap, sprite slots, and Mario physics registers).
-- **Hidden Layer (16):** `tanh` activations encoding **10 interpretable physical control circuits** + 6 spare units.
-- **Output Layer (4):** Action logits mapped to `gym_super_mario_bros.actions.SIMPLE_MOVEMENT` indices `(1, 3, 4, 6)` (`RIGHT`, `RUN (R+B)`, `JUMP (R+A+B)`, `LEFT`).
-- **Parameters:** `12x16 + 16 + 16x4 + 4 = 276` `float32` parameters stored in `mario_weights.npz`.
+| Stage | Max X | Castle Clear | Score | Steps |
+| :--- | :---: | :---: | :---: | :---: |
+| **World 1-1** | `3161` | **True (100%)** | `900` | `1253` |
+| **World 1-2** | `3161` | **True (100%)** | `2900` | `1333` |
+| **World 1-3** | `2425` | **True (100%)** | `1100` | `910` |
+| **World 1-4** | `2246` | **True (100%)** | `0` | `1151` |
+| **World 2-1** | `3193` | **True (100%)** | `1900` | `1750` |
 
-### Input Features (12)
+---
+
+## Architecture (`32 -> 24 -> 5` Sparse MLP)
+
+* **Input Layer (`32`):** Normalized NES RAM features (tilemap distances, enemy/hazard states, elevation/area flags, and Mario's position/velocity).
+* **Hidden Layer (`24`, `tanh`):** Analytical threshold circuits (`W1`, `b1`) representing physical control rules.
+* **Output Layer (`5`, `argmax`):** Action logits (`W2`, `b2`) mapped to `SIMPLE_MOVEMENT`: `RIGHT`, `RUN (R+B)`, `JUMP (R+A+B)`, `LEFT`, `WAIT (NOOP)`.
+* **Weights File:** `mario_weights.npz` (`917` total `float32` parameters, `115` nonzero, `12.5%` density).
+
+---
+
+## Input Features (`32`)
 
 | Index | Label | Description |
-| :--- | :--- | :--- |
-| `x[0]` | `Wall Dist` | Normalized distance to nearest solid wall/pipe/stair obstacle (8-tile lookahead) |
-| `x[1]` | `Wall Hgt` | Normalized height of the detected obstacle (up to 4 tiles) |
-| `x[2]` | `Pit Dist` | Normalized distance to nearest floor pit ledge |
-| `x[3]` | `Pit Width` | Normalized width of the upcoming pit (up to 4 tiles) |
-| `x[4]` | `Enemy dX` | Horizontal distance to closest hostile enemy in Mario's vertical threat band |
-| `x[5]` | `Enemy Y` | Binary flag indicating a hostile enemy within `|ey - my| <= 48` px |
-| `x[6]` | `Grounded` | `1.0` if Mario is standing on solid ground (`float_state == 0`) |
-| `x[7]` | `Rising` | `1.0` if Mario is airborne and ascending (`mario_vy < 0`) |
-| `x[8]` | `Backstep` | Active runway backstep timer when stuck flush against a tall pipe/wall |
-| `x[9]` | `Land RelA` | Forces 1-frame `A` button release on landing so the next jump can re-trigger |
-| `x[10]` | `Bonus Blk` | Safe overhead `?`/item block or final flagpole leap trigger |
-| `x[11]` | `Fire Shot` | Fire Mario (`powerup == 2`) fireball pulse trigger when an enemy is 24-112 px ahead |
+| :---: | :--- | :--- |
+| `0` | `Wall Dist` | Normalized distance to nearest solid wall/pipe/stair (`0..1`) |
+| `1` | `Wall Hgt` | Normalized obstacle height (`height / 4.0`) |
+| `2` | `Pit Dist` | Normalized distance to nearest floor gap (`0..1`) |
+| `3` | `Pit Width` | Normalized gap width (`width / 4.0`) |
+| `4` | `Enemy dX` | Normalized horizontal distance to nearest threat |
+| `5` | `Enemy Y` | Binary flag if threat is in Mario's vertical band |
+| `6` | `Grounded` | `1.0` when standing on solid ground (`float_state == 0`) |
+| `7` | `Rising` | `1.0` when ascending in a jump (`mario_vy < 0`) |
+| `8` | `Stall Bck` | Stall/dead-end shelf backstep trigger |
+| `9` | `Land RelA` | 1-frame A-button release on landing or wall-jump frame 1 |
+| `10` | `Bonus Blk` | Safe high-value block, flagpole, or upper-treetop jump trigger |
+| `11` | `Fire Shot` | Fire Mario fireball pulse trigger |
+| `12` | `Pwr Jump` | Powerup above Mario jump trigger |
+| `13` | `Pwr Back` | Overshot powerup backstep trigger |
+| `14` | `Wall Clip` | Airborne 16 px tile-boundary wall-jump re-trigger |
+| `15` | `Tunl Ceil` | Solid ceiling directly above Small Mario |
+| `16` | `Haz Wait` | Standoff wait gate for firebars and 4-tile Piranha pipes |
+| `17` | `Void Blw` | Over void (`rows 11..12` empty ahead) while elevated |
+| `18` | `Land Blw` | Landing ledge below Mario within `dx=1..2` |
+| `19` | `Reach Tgt` | Reachable upper platform within `dx=1..5` |
+| `20` | `Bowser Nr` | Bowser (`0x2D`) nearby ahead |
+| `21` | `Scr Top` | Near top of screen (`mario_vp == 0` or `feet_ty == 0, Y <= 8`) |
+| `22` | `Land Far` | Landing ledge below Mario within `dx=1..6` |
+| `23` | `Area UG` | Underground area flag (`RAM 0x074E == 2`) |
+| `24` | `Area W2` | World 2+ Overworld flag (`0x074E == 1, 0x075F >= 1`) |
+| `25` | `Mario Y` | Normalized vertical position (`Y / 256.0`) |
+| `26` | `UG CapTgt` | Underground Goomba or staircase target ahead |
+| `27` | `W2 GmbFar` | World 2+ distant Goomba below ahead |
+| `28` | `HiFirebar` | High rotating castle firebar ahead |
+| `29` | `FB Brake` | Phase-1 skid-brake for firebars / 4-tile Piranha pipes |
+| `30` | `Air Brake` | Core mid-air descent brake (stomp/elevated/castle) |
+| `31` | `W2 GndBrk` | World 2-1 ground-level Goomba descent brake |
 
-### Hidden Circuits (10 Active + 6 Spares)
+---
 
-| Neuron | Circuit | Role |
-| :--- | :--- | :--- |
-| `H0` | `Wall Jump` | Triggers jump when approaching a wall/pipe/staircase (scaled by obstacle height) |
-| `H1` | `Pit Jump` | Triggers jump near a floor pit ledge (scaled by pit width) |
-| `H2` | `Enemy Jump` | Triggers jump within `3.04` tiles (`48.6` px) of an approaching hostile enemy |
-| `H3` | `Air Hold A` | Holds `A` while airborne and rising for full jump height |
-| `H4` | `Bonus Jump` | Jumps for safe overhead `?`/item blocks and leaps onto the flagpole |
-| `H5` | `Land Reset` | Inhibits `JUMP` for one frame upon landing to reset NES edge-triggered jump input |
-| `H6` | `Cruise Run` | Always-active forward sprint drive (`RIGHT + B`) |
-| `H7` | `Backstep` | Overrides forward motion with `LEFT` to build runway when wedged against a tall pipe |
-| `H8` | `Fire Pulse` | Briefly drops `B` (`RIGHT` only) to fire a fireball as Fire Mario |
-| `H9` | `Stuck Hop` | Emergency short hop when flush against a low obstacle (`wall_dist < 0.14`) |
-| `H10-H15` | `Spare 10-15` | Zero-initialized spare neurons |
+## Hidden Layer Circuits (`24`)
+
+| Neuron | Label | Role |
+| :---: | :--- | :--- |
+| `H0` | `Wall Jump` | Jump before solid walls, pipes, and stairs |
+| `H1` | `Pit Jump` | Jump before gaps (elevation-relative on treetops) |
+| `H2` | `Enemy Jump` | Jump over approaching enemies (early leap vs. Bowser) |
+| `H3` | `Air Hold A` | Hold `A` while rising for full jump arc |
+| `H4` | `Bonus Jump` | Jump for safe blocks, flagpole, and upper treetops |
+| `H5` | `Land Reset` | Force 1-frame `A` release on landing / wall-jump prep |
+| `H6` | `Cruise Run` | Default `RUN (R+B)` forward drive |
+| `H7` | `Stall Bck` | Backstep `LEFT` on wall stall or dead-end upper shelf |
+| `H8` | `Fire Pulse` | Tap `RIGHT` (release `B`) to fire as Fire Mario |
+| `H9` | `Stuck Hop` | Emergency flush wall hop |
+| `H10` | `Pwr Jump` | Jump to collect powerups above |
+| `H11` | `Pwr Back` | Backstep to collect overshot powerups |
+| `H12` | `Wall Clip` | Airborne 16 px boundary wall-jump re-trigger |
+| `H13` | `Tunl Cap` | Suppress jump under 1-tile tunnels |
+| `H14` | `Haz Wait` | Hold `WAIT (NOOP)` for firebars and 4-tile Piranha pipes |
+| `H15` | `Tree Cap` | Release `A` over elevated void to avoid overshooting ledges |
+| `H16` | `Top Cap` | Release `A` near screen top (`Y <= 8`, World 1-3) |
+| `H17` | `UG Cap` | Release `A` in World 1-2 underground before Goombas/stairs |
+| `H18` | `W2 CapLo` | World 2-1 Goomba jump-cap lower bound (`Y >= 80`) |
+| `H19` | `W2 CapHi` | World 2-1 Goomba jump-cap upper cancel (`Y > 95`) |
+| `H20` | `HiFB Cap` | Release `A` under high castle firebars (World 1-4) |
+| `H21` | `FB Brake` | Skid-brake `LEFT` before firebars / 4-tile Piranha pipes |
+| `H22` | `Air Brake` | Mid-air `LEFT` brake for stomp/elevated/castle threats |
+| `H23` | `W2 GndBrk` | Mid-air `LEFT` brake for World 2-1 ground Goombas |
 
 ---
 
 ## Development Stages
 
-1. **Stage 1 - NES RAM Tilemap & Physics Extraction:** Implemented exact NES *Super Mario Bros.* (1985) `CheckForSolidMTiles` collision filtering (ignoring bushes, hills, clouds, and background tiles) and 5-slot hostile sprite parsing directly from `env.unwrapped.ram`.
-2. **Stage 2 - Core Weight-Space Control Circuits:** Authored the `12 -> 16 -> 4` analytical MLP with obstacle/pit/enemy jump triggers, `Air Hold A`, `Land Reset` edge-trigger handling, and `Backstep` runway recovery.
-3. **Stage 3 - Score Hunting & Fire Mario Support:** Added overhead `?`/item block jumping, Fire Mario fireball pulsing, and a high-score flagpole leap from the final staircase.
-4. **Stage 4 - World 1-1 Level-Clear Focus:**
-   - Fixed the **enemy-shadowing bug** by filtering enemies to Mario's vertical threat band (`|ey - my| <= 48`) and strictly ahead (`dx >= -2`) before selecting the closest threat.
-   - Made `Bonus_Block_Jump` safe by requiring no enemy within `120` px and no pit/wall within 3 tiles, preventing mid-air landings onto incoming Goomba pairs.
-   - Widened `Enemy_Jump_Trigger` (`0.38` = `3.04` tiles) for reliable clearance over moving Goomba pairs at full sprint speed.
-
-5. **Stage 5 - World 1-3** (`s=628` Earlier Screen-Top Cap):** Raised `near_screen_top` from `my <= 4` to `my <= 8` (still well below `s=209`'s `Y=15`). In Stage 51, Mario landed on `tx=119` for only 1 frame (`s=660`, `X=1914`), outputting `JUMP (R+A+B)` too late before `vx=+48` carried him off the edge on `s=661`. Capping 2 frames earlier at `s=628` (`Y=7`) lands Mario ~`6 px` earlier (`X~1908`) with 3 grounded frames to launch cleanly.
+* **Stage 1–4:** Core `17 -> 16 -> 5` sparse MLP clearing World 1-1 (`3161`), World 1-2 (`3161`), and World 1-4 (`2246`) using tunnel clearance, shelf escape, firebar standoff/wait, Bowser leap, and wall-jump circuits.
+* **Stage 5 (Stages 39–52):**
+  * **World 1-2 & 2-1 reliability:** Sideways exit pipe (`0x1F`) passthrough, non-hostile `0x34` filtering, Goomba/stair-gated underground jump caps, pipe-pit takeoff delay, and overhead Green Paratroopa (`0x0E`) sprint-under.
+  * **World 1-3 clear:** Screen-top treetop overshoot cap (`my <= 8`, `dx=1..6` far-ledge scan) and lip-landing pit-jump fix (`s=660`).
+* **Stage 53 (Current):** Expanded to **`32 -> 24 -> 5`** (`917` params, `115` nonzero) and compiled the composite jump-cap and brake rules (`H13`, `H15..H23`) directly into `mario_weights.npz` with exact 5/5 parity.
 
 ---
 
-## Quick Start
-
-### 1. Install Dependencies
-
-```bash
-pip install -r requirements.txt
-```
-
-### 2. Generate & Verify Weights
-
-```bash
-python generate_weights.py
-```
-
-Builds and verifies the `12 -> 16 -> 4` weight matrices (`W1`, `b1`, `W2`, `b2`) and exports them to `mario_weights.npz`.
-
-### 3. Evaluate & Visualize
+### Evaluate & Visualize
 
 ```bash
 # Verify live NES RAM tilemap & enemy extraction on World 1-1
@@ -113,4 +141,20 @@ python evaluate.py --render-episode --no-nn --save-gif mario_1_1_gameplay.gif --
 | `generate_weights.py` | Builds, verifies shapes/dtypes/sparsity, and saves `mario_weights.npz` |
 | `mario_weights.npz` | Pre-generated `float32` weight tensors (276 parameters) |
 | `evaluate.py` | Benchmark runner, RAM tilemap prober, activation debugger, and live NN GIF renderer |
-| `requirements.txt` | Pinned environment dependencies (`gym==0.25.2`, `gym-super-mario-bros==7.4.0`, `nes-py==8.2.1`) |
+| `requirements.txt` | Pinned environment dependencies (`gym==0.25.2`, `gym-super-mario-bros==7.4.0`, `nes-py==8.2.1`) | No newline at end of file
+
+---
+
+## Quick Start
+
+```bash
+pip install -r requirements.txt
+python generate_weights.py
+python test_stage53.py
+
+python evaluate.py --episodes 1 --stage SuperMarioBros-1-1-v0 --death-trace
+python evaluate.py --episodes 1 --stage SuperMarioBros-1-2-v0 --death-trace
+python evaluate.py --episodes 1 --stage SuperMarioBros-1-3-v0 --death-trace
+python evaluate.py --episodes 1 --stage SuperMarioBros-1-4-v0 --death-trace
+python evaluate.py --episodes 1 --stage SuperMarioBros-2-1-v0 --death-trace
+```

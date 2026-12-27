@@ -1,7 +1,7 @@
 # generate_weights.py
 """
-Builds, verifies, and exports the hand-authored 17 -> 16 -> 5 Weight-Space MLP
-for real NES Super Mario Bros. to mario_weights.npz (Stage 52).
+Builds, verifies, and exports the hand-authored 32 -> 24 -> 5 Weight-Space MLP
+for real NES Super Mario Bros. to mario_weights.npz (Stage 53).
 """
 import os
 import numpy as np
@@ -10,9 +10,9 @@ from mario_policy import build_weights
 
 def verify_weights(weights: dict):
     expected_shapes = {
-        "W1": (17, 16),
-        "b1": (16,),
-        "W2": (16, 5),
+        "W1": (32, 24),
+        "b1": (24,),
+        "W2": (24, 5),
         "b2": (5,),
     }
     total_params = 0
