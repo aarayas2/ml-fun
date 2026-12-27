@@ -1,4 +1,4 @@
-# Super Mario Bros. (NES) — Weight-Space Neural Network (Stage 53)
+# Super Mario Bros. (NES) — Weight-Space Neural Network
 
 A **zero-training, hand-authored Weight-Space Neural Network** (`32 -> 24 -> 5` sparse MLP, **917 `float32` parameters**, **115 nonzero**, `12.5%` density) that plays real NES *Super Mario Bros.* (`gym-super-mario-bros`) directly from NES RAM. **Worlds 1-1, 1-2, 1-3, 1-4, and 2-1** all clear at 100%.
 
@@ -137,11 +137,12 @@ python evaluate.py --render-episode --no-nn --save-gif mario_1_1_gameplay.gif --
 
 | File | Description |
 | :--- | :--- |
-| `mario_policy.py` | NES RAM parser, 12-feature extractor, and analytical `12 -> 16 -> 4` Weight-Space MLP |
+| `mario_policy.py` | NES RAM parser, 32-feature extractor, and analytical `32 -> 24 -> 5` Weight-Space MLP |
 | `generate_weights.py` | Builds, verifies shapes/dtypes/sparsity, and saves `mario_weights.npz` |
-| `mario_weights.npz` | Pre-generated `float32` weight tensors (276 parameters) |
+| `mario_weights.npz` | Pre-generated `float32` weight tensors (`917` parameters, `115` nonzero, `12.5%` density) |
 | `evaluate.py` | Benchmark runner, RAM tilemap prober, activation debugger, and live NN GIF renderer |
-| `requirements.txt` | Pinned environment dependencies (`gym==0.25.2`, `gym-super-mario-bros==7.4.0`, `nes-py==8.2.1`) | No newline at end of file
+| `test_stage53.py` | Unit tests verifying all 34 Stage 53 circuits and visualizer rendering |
+| `requirements.txt` | Pinned environment dependencies (`gym==0.25.2`, `gym-super-mario-bros==7.4.0`, `nes-py==8.2.1`) |
 
 ---
 
