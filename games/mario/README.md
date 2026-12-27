@@ -9,7 +9,6 @@ A **zero-training, hand-authored Weight-Space Neural Network** (`32 -> 24 -> 5` 
 | ![Super Mario Bros. World 2-1 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/mario_2_1_no_nn.gif) | ![Super Mario Bros. World 2-1 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/mario_2_2_no_nn.gif) |
 | ![Super Mario Bros. World 2-1 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/mario_2_3_no_nn.gif) | ![Super Mario Bros. World 2-1 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/mario_2_4_no_nn.gif) |
 
-
 ---
 
 ## Verified Benchmark Results (Stage 53)
