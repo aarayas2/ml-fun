@@ -1,13 +1,6 @@
-# Super Mario Bros. (NES) — Weight-Space Neural Network
+# Super Mario Bros. (NES) — Weight-Space Neural Network (Stage 53)
 
 A **zero-training, hand-authored Weight-Space Neural Network** (`32 -> 24 -> 5` sparse MLP, **917 `float32` parameters**, **115 nonzero**, `12.5%` density) that plays real NES *Super Mario Bros.* (`gym-super-mario-bros`) directly from NES RAM. **Worlds 1-1, 1-2, 1-3, 1-4, and 2-1** all clear at 100%.
-
-
-| | |
-|---|---|
-| ![Super Mario Bros. World 1-1 Demo](mario_1_1_no_nn.gif) | ![Super Mario Bros. World 1-2 Demo](mario_1_2_no_nn.gif) |
-| ![Super Mario Bros. World 1-3 Demo](mario_1_3_no_nn.gif) | ![Super Mario Bros. World 1-4 Demo](mario_1_4_no_nn.gif) |
-| ![Super Mario Bros. World 2-1 Demo](mario_2_1_no_nn.gif) | |
 
 ---
 
@@ -109,40 +102,6 @@ A **zero-training, hand-authored Weight-Space Neural Network** (`32 -> 24 -> 5` 
   * **World 1-2 & 2-1 reliability:** Sideways exit pipe (`0x1F`) passthrough, non-hostile `0x34` filtering, Goomba/stair-gated underground jump caps, pipe-pit takeoff delay, and overhead Green Paratroopa (`0x0E`) sprint-under.
   * **World 1-3 clear:** Screen-top treetop overshoot cap (`my <= 8`, `dx=1..6` far-ledge scan) and lip-landing pit-jump fix (`s=660`).
 * **Stage 53 (Current):** Expanded to **`32 -> 24 -> 5`** (`917` params, `115` nonzero) and compiled the composite jump-cap and brake rules (`H13`, `H15..H23`) directly into `mario_weights.npz` with exact 5/5 parity.
-
----
-
-### Evaluate & Visualize
-
-```bash
-# Verify live NES RAM tilemap & enemy extraction on World 1-1
-python evaluate.py --probe-ram --stage SuperMarioBros-1-1-v0
-
-# Run benchmark episodes on World 1-1 (walks all the way into the castle)
-python evaluate.py --episodes 5 --stage SuperMarioBros-1-1-v0
-
-# Inspect step-by-step hidden neuron activations
-python evaluate.py --debug-episode --max-steps 400
-
-# Render side-by-side NES Gameplay + Live Neural Network Visualizer GIF (912x480)
-python evaluate.py --render-episode --save-gif mario_1_1_nn.gif --frame-skip 2 --max-frames 1200
-
-# Render NES Gameplay-only GIF (512x480)
-python evaluate.py --render-episode --no-nn --save-gif mario_1_1_gameplay.gif --frame-skip 2 --max-frames 1200
-```
-
----
-
-## Files
-
-| File | Description |
-| :--- | :--- |
-| `mario_policy.py` | NES RAM parser, 32-feature extractor, and analytical `32 -> 24 -> 5` Weight-Space MLP |
-| `generate_weights.py` | Builds, verifies shapes/dtypes/sparsity, and saves `mario_weights.npz` |
-| `mario_weights.npz` | Pre-generated `float32` weight tensors (`917` parameters, `115` nonzero, `12.5%` density) |
-| `evaluate.py` | Benchmark runner, RAM tilemap prober, activation debugger, and live NN GIF renderer |
-| `test_stage53.py` | Unit tests verifying all 34 Stage 53 circuits and visualizer rendering |
-| `requirements.txt` | Pinned environment dependencies (`gym==0.25.2`, `gym-super-mario-bros==7.4.0`, `nes-py==8.2.1`) |
 
 ---
 
