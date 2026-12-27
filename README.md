@@ -38,18 +38,17 @@ A minimal **66-parameter** (`30` nonzero `float32` weights) analytical MLP built
 
 ---
 
-### 4. Super Mario Bros. (NES) (`14 -> 16 -> 4`)
+### 4. Super Mario Bros. (NES) (`32 -> 24 -> 5`)
 
-A **308-parameter** (`54` nonzero `float32` weights, `17.5%` density) analytical MLP built across 9 iterative stages (Stage 9b) for real NES *Super Mario Bros.* (`gym-super-mario-bros`, World 1-1) using direct NES RAM state extraction, achieving a **100% (`3/3`) castle clear rate** (`Max X: 3161`) — [Full README & Code](https://github.com/aarayas2/ml-fun/blob/main/games/mario/README.md):
-* **NES RAM Perception:** Reads Mario's physics registers, 6-slot sprite table (5 hostile slots plus dedicated powerup slot 5 with `RAM 0x0039` subtype decoding and non-powerup decor filtering), and the `0x0500–0x069F` circular tilemap directly from the 2,048-byte NES RAM—applying exact 1985 `CheckForSolidMTiles` collision rules, same-elevation vertical threat-band filtering (`|ey - my| <= 48 px`), and high-value vs. regular coin `?`-block splitting to compress the game state into a normalized **14-feature** vector.
-* **Control Circuits (`Hidden` & `Output`):** Wires **12 interpretable `tanh` circuits** (`Wall Jump`, `Pit Jump`, `Enemy Jump`, `Air Hold A`, `Bonus Jump`, `Land Reset`, `Cruise Run`, `Backstep`, `Fire Pulse`, `Stuck Hop`, `Pwr Jump`, `Pwr Back`) into 4 `SIMPLE_MOVEMENT` action logits (`RIGHT`, `RUN (R+B)`, `JUMP (R+A+B)`, `LEFT`), handling edge-triggered landing resets, stuck-pipe runway recovery, powerup collection, Fire Mario fireballs (`16–144 px`), and top-of-staircase flagpole leaps alongside a live side-by-side neural network visualizer (`912 × 480`) and full castle-walk telemetry (`--score-report`, `--death-trace`, `--stop-after-stage`).
+A **917-parameter** (`115` nonzero `float32` weights, `12.5%` density) zero-training, hand-authored analytical MLP built across 53 iterative stages (Stage 53) for real NES *Super Mario Bros.* (`gym-super-mario-bros`) using direct NES RAM state extraction, achieving a **100% (`5/5`) castle clear rate across Worlds 1-1, 1-2, 1-3, 1-4, and 2-1** (`Max X`: `3161`, `3161`, `2425`, `2246`, `3193`) — [Full README & Code](https://github.com/aarayas2/ml-fun/blob/main/games/mario/README.md):
+* **NES RAM Perception (`32` Features):** Reads Mario's physics registers, 6-slot sprite table (5 hostile slots plus dedicated powerup slot 5 with `RAM 0x0039` subtype decoding and non-powerup decor filtering), area/world flags (`RAM 0x074E`, `0x075F`), and the `0x0500–0x069F` circular tilemap directly from the 2,048-byte NES RAM—applying exact 1985 `CheckForSolidMTiles` collision rules, same-elevation vertical threat-band filtering (`|ey - my| <= 48 px`), elevation-relative pit scanning, sideways exit-pipe passthrough (`0x1F`), and overhead Paratroopa/flame sprint-under logic to feed a normalized **32-feature** vector directly into `mario_weights.npz`.
+* **Control Circuits (`24` Hidden `tanh` & `5` Output Logits):** Compiles **24 interpretable `tanh` circuits** directly into `W1`/`b1`/`W2`/`b2`—covering core movement (`Wall Jump`, `Pit Jump`, `Enemy Jump`, `Air Hold A`, `Bonus Jump`, `Land Reset`, `Cruise Run`, `Stall Bck`, `Fire Pulse`, `Stuck Hop`, `Pwr Jump`, `Pwr Back`, `Wall Clip`), standoff waiting (`Haz Wait`), jump-cap overrides (`Tunl Cap`, `Tree Cap`, `Top Cap`, `UG Cap`, `W2 CapLo`/`W2 CapHi` band-pass filter, `HiFB Cap`), and dedicated brake circuits (`FB Brake`, `Air Brake`, `W2 GndBrk`)—mapped into 5 `SIMPLE_MOVEMENT` action logits (`RIGHT`, `RUN (R+B)`, `JUMP (R+A+B)`, `LEFT`, `WAIT (NOOP)`) alongside a live side-by-side neural network visualizer (`912 × 480`) and full castle-walk telemetry (`--score-report`, `--death-trace`, `--stop-after-stage`).
 
 | | |
 |---|---|
 | ![Super Mario Bros. World 1-1 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/mario_1_1_no_nn.gif) | ![Super Mario Bros. World 1-2 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/mario_1_2_no_nn.gif) |
 | ![Super Mario Bros. World 1-3 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/mario_1_3_no_nn.gif) | ![Super Mario Bros. World 1-4 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/mario_1_4_no_nn.gif) |
 | ![Super Mario Bros. World 2-1 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/mario_2_1_no_nn.gif) | |
-
 
 ---
 
