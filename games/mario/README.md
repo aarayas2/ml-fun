@@ -1,6 +1,6 @@
-# Super Mario Bros. (NES) — Weight-Space Neural Network (Stage 53)
+# Super Mario Bros. (NES) — Weight-Space Neural Network
 
-A **zero-training, hand-authored Weight-Space Neural Network** (`32 -> 24 -> 5` sparse MLP, **917 `float32` parameters**, **115 nonzero**, `12.5%` density) that plays real NES *Super Mario Bros.* (`gym-super-mario-bros`) directly from NES RAM. **Worlds 1-1, 1-2, 1-3, 1-4, and 2-1** all clear at 100%.
+A **hybrid Weight-Space Neural Network** (`43 -> 31 -> 5` sparse analytical base MLP with **1,524 `float32` parameters**, **148 nonzero**, `9.7%` density, paired with **World 3+ Area-Routed Residual Experts** fine-tuned via Evolution Strategies) that plays real NES *Super Mario Bros.* (`gym-super-mario-bros`) directly from NES RAM. **Worlds 1-1 through 3-4** are supported in a single unified checkpoint (`mario_weights_all.npz`).
 
 | | |
 |---|---|
@@ -13,28 +13,51 @@ A **zero-training, hand-authored Weight-Space Neural Network** (`32 -> 24 -> 5` 
 
 ---
 
-## Verified Benchmark Results (Stage 53)
+## Verified Benchmark Results (`mario_weights_all.npz`)
 
-| Stage | Max X | Castle Clear | Score | Steps |
-| :--- | :---: | :---: | :---: | :---: |
-| **World 1-1** | `3161` | **True (100%)** | `900` | `1253` |
-| **World 1-2** | `3161` | **True (100%)** | `2900` | `1333` |
-| **World 1-3** | `2425` | **True (100%)** | `1100` | `910` |
-| **World 1-4** | `2246` | **True (100%)** | `0` | `1151` |
-| **World 2-1** | `3193` | **True (100%)** | `1900` | `1750` |
+| Stage | Max X | Castle Clear | Score | Steps | Policy Mode |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| **World 1-1** | `3161` | **True (100%)** | `900` | `1253` | Pure Analytical Base |
+| **World 1-2** | `3161` | **True (100%)** | `2900` | `1335` | Pure Analytical Base |
+| **World 1-3** | `2425` | **True (100%)** | `1100` | `910` | Pure Analytical Base |
+| **World 1-4** | `2246` | **True (100%)** | `0` | `1151` | Pure Analytical Base |
+| **World 2-1** | `3193` | **True (100%)** | `1900` | `1750` | Pure Analytical Base |
+| **World 2-2** | `3161` | **True (100%)** | `600` | `2388` | Pure Analytical Base |
+| **World 2-3** | `3593` | **True (100%)** | `2800` | `1221` | Pure Analytical Base |
+| **World 2-4** | `2246` | **True (100%)** | — | — | Pure Analytical Base |
+| **World 3-1** | `3193` | **True (100%)** | `2100` | `1428` | Base + Overworld Residual |
+| **World 3-2** | `3337` | **True (100%)** | `500` | `1305` | Base + Overworld Residual |
+| **World 3-3** | `2409` | **True (100%)** | `1700` | `978` | Base + Athletic Residual |
+| **World 3-4** | `2262` | **True (100%)** | `600` | `1499` | Base + Castle Residual |
 
 ---
 
-## Architecture (`32 -> 24 -> 5` Sparse MLP)
+## Why Fine-Tuning (Hybrid ES Residual Experts) Was Added
 
-* **Input Layer (`32`):** Normalized NES RAM features (tilemap distances, enemy/hazard states, elevation/area flags, and Mario's position/velocity).
-* **Hidden Layer (`24`, `tanh`):** Analytical threshold circuits (`W1`, `b1`) representing physical control rules.
+While the pure zero-training analytical MLP cleared Worlds 1 and 2 cleanly, **World 3 hit a reactive threshold wall**:
+
+1. **Momentum vs. Single-Frame Thresholds (World 3-1):** At full sprint (`vx=48`), SMB1's skid distance is ~20–25 px. When a descending Paratroopa (`0x0E`) dropped in front of Mario at `X=2631`, even an immediate `LEFT` brake skidded forward into it (`X=2650`). Tuning `H28` by hand fixed 3-1 timing only by breaking World 3-2.
+2. **Moving Platforms & Athletic Timing (World 3-3):** Hand-authoring static pit/wall rules couldn't time jumps onto moving lifts (`0x24..0x2C`), and adding a blind `WAIT` caused sprinting Mario to coast off the ledge (`X=546..591`).
+3. **Phase-Locked Firebar Pedestals (World 3-4):** Fixed 56-frame `WAIT` budgets occasionally released into rotating firebar arms (`0x1B`/`0x1D`), causing Mario to skid into the 40 px sweep radius (`X=1241`).
+4. **Shared-Weight Interference:** When a single shared residual adapter (`train_es.py`) was trained on all of World 3 at once, perturbations that helped 3-3 or 3-4 broke 3-1 or 3-2. Switching to **World-Isolated Area-Routed Residual Experts** (`W1_res`, `W1_res_athletic`, `W1_res_castle`) gated on `RAM 0x075F >= 2` allowed each World 3 stage type to be evolved cleanly without risking Worlds 1–2 or other stage types.
+
+---
+
+## Architecture (`43 -> 31 -> 5` Sparse Base + `43 -> 16 -> 5` Residual Experts)
+
+* **Input Layer (`43`):** Normalized NES RAM features (tilemap distances, enemy/hazard states, elevation/area flags, moving-platform sensors, and Mario's position/velocity).
+* **Hidden Layer (`31`, `tanh`):** Hand-authored analytical threshold circuits (`W1`, `b1`) representing physical control rules.
 * **Output Layer (`5`, `argmax`):** Action logits (`W2`, `b2`) mapped to `SIMPLE_MOVEMENT`: `RIGHT`, `RUN (R+B)`, `JUMP (R+A+B)`, `LEFT`, `WAIT (NOOP)`.
-* **Weights File:** `mario_weights.npz` (`917` total `float32` parameters, `115` nonzero, `12.5%` density).
+* **Base Weights:** `mario_weights.npz` (`1,524` total `float32` parameters, `148` nonzero, `9.7%` density).
+* **Unified Checkpoint:** `mario_weights_all.npz` combines the frozen `43 -> 31 -> 5` base with three `43 -> 16 -> 5` ES-trained residual adapters (`789` params each):
+  * **Worlds 1 & 2 (`x[42] == 0`):** Pure analytical base MLP (zero residual interference).
+  * **World 3+ Castle (`x[40] == 1`):** `logits_base + res_scale_castle * MLP_res_castle(x)`.
+  * **World 3+ Athletic (`x[41] == 1`):** `logits_base + res_scale_athletic * MLP_res_athletic(x)`.
+  * **World 3+ Overworld (`default`):** `logits_base + res_scale * MLP_res(x)`.
 
 ---
 
-## Input Features (`32`)
+## Input Features (`43`)
 
 | Index | Label | Description |
 | :---: | :--- | :--- |
@@ -67,13 +90,24 @@ A **zero-training, hand-authored Weight-Space Neural Network** (`32 -> 24 -> 5` 
 | `26` | `UG CapTgt` | Underground Goomba or staircase target ahead |
 | `27` | `W2 GmbFar` | World 2+ distant Goomba below ahead |
 | `28` | `HiFirebar` | High rotating castle firebar ahead |
-| `29` | `FB Brake` | Phase-1 skid-brake for firebars / 4-tile Piranha pipes |
+| `29` | `FB Brake` | Phase-1 skid-brake for firebars, Piranha pipes, and distant lifts |
 | `30` | `Air Brake` | Core mid-air descent brake (stomp/elevated/castle) |
 | `31` | `W2 GndBrk` | World 2-1 ground-level Goomba descent brake |
+| `32` | `Swim Strk` | 1-frame `A` pulse trigger for underwater swimming (`AreaType == 0`) |
+| `33` | `FB ArmHit` | 2D rotating firebar arm collision predictor (`RAM 0x00A0+slot`) |
+| `34` | `Wall Bonk` | Rising wall-bonk short-hop cap trigger (`vx <= 16`) |
+| `35` | `PostWtCD` | Post-WAIT 1-tile pedestal runway trigger |
+| `36` | `FastDropE` | Fast-descending `0x0E` Paratroopa brake trigger |
+| `37` | `Lift dX` | Normalized horizontal distance to nearest moving lift (`World 3+`) |
+| `38` | `Lift dY` | Normalized vertical offset to nearest moving lift (`World 3+`) |
+| `39` | `Lift Rch` | `1.0` when moving lift is inside reachable jump window |
+| `40` | `Area Cst` | World 3+ Castle routing flag (`0x075F >= 2, 0x074E == 3`) |
+| `41` | `Athl Zone` | World 3+ Athletic routing flag (`0x075F >= 2, 0x074E == 1, 0x075C == 2`, elevated/lift) |
+| `42` | `World 3+` | Isolation gate (`0x075F >= 2`) protecting Worlds 1 & 2 from residual adapters |
 
 ---
 
-## Hidden Layer Circuits (`24`)
+## Hidden Layer Circuits (`31`)
 
 | Neuron | Label | Role |
 | :---: | :--- | :--- |
@@ -97,10 +131,17 @@ A **zero-training, hand-authored Weight-Space Neural Network** (`32 -> 24 -> 5` 
 | `H17` | `UG Cap` | Release `A` in World 1-2 underground before Goombas/stairs |
 | `H18` | `W2 CapLo` | World 2-1 Goomba jump-cap lower bound (`Y >= 80`) |
 | `H19` | `W2 CapHi` | World 2-1 Goomba jump-cap upper cancel (`Y > 95`) |
-| `H20` | `HiFB Cap` | Release `A` under high castle firebars (World 1-4) |
-| `H21` | `FB Brake` | Skid-brake `LEFT` before firebars / 4-tile Piranha pipes |
+| `H20` | `HiFB Cap` | Release `A` under high castle firebars |
+| `H21` | `FB Brake` | Skid-brake `LEFT` before firebars, Piranha pipes, and distant lifts |
 | `H22` | `Air Brake` | Mid-air `LEFT` brake for stomp/elevated/castle threats |
 | `H23` | `W2 GndBrk` | Mid-air `LEFT` brake for World 2-1 ground Goombas |
+| `H24` | `Swim Strk` | Underwater swim stroke pulse (World 2-2) |
+| `H25` | `FB ArmWt` | Hold `WAIT (NOOP)` when 2D firebar arm sweeps Mario's path |
+| `H26` | `Bonk Cap` | Short-hop arc cap after flush wall bonk before a pit |
+| `H27` | `PostWtCap` | Runway hold on 1-tile pedestals right after `WAIT` release |
+| `H28` | `DropBrk` | Skid-brake `LEFT` for fast-descending `0x0E` Paratroopas |
+| `H29` | `LiftWait` | Hold `WAIT (NOOP)` at pit edge while lift is out of reach |
+| `H30` | `LiftJump` | Jump onto moving lift once it enters the reachable window |
 
 ---
 
@@ -110,7 +151,10 @@ A **zero-training, hand-authored Weight-Space Neural Network** (`32 -> 24 -> 5` 
 * **Stage 5 (Stages 39–52):**
   * **World 1-2 & 2-1 reliability:** Sideways exit pipe (`0x1F`) passthrough, non-hostile `0x34` filtering, Goomba/stair-gated underground jump caps, pipe-pit takeoff delay, and overhead Green Paratroopa (`0x0E`) sprint-under.
   * **World 1-3 clear:** Screen-top treetop overshoot cap (`my <= 8`, `dx=1..6` far-ledge scan) and lip-landing pit-jump fix (`s=660`).
-* **Stage 53 (Current):** Expanded to **`32 -> 24 -> 5`** (`917` params, `115` nonzero) and compiled the composite jump-cap and brake rules (`H13`, `H15..H23`) directly into `mario_weights.npz` with exact 5/5 parity.
+* **Stage 53–54 (World 2 Clear):** Expanded to `32 -> 24 -> 5`, compiled all composite jump-cap and brake rules into `mario_weights.npz`, and added the underwater swim controller (`H24`) to clear Worlds 2-2, 2-3, and 2-4.
+* **Stage 89–96 (World 3 Analytical Push):** Added 2D firebar arm prediction (`H25`), wall-bonk short-hop cap (`H26`), post-wait pedestal runway (`H27`), and fast-dropping Paratroopa brake (`H28`). Cleared World 3-2 (`3337*`), but hit cross-stage timing interference on 3-1, 3-3, and 3-4.
+* **Stage 97–99 (Hybrid ES Residual Fine-Tuning):** Added `train_es.py` (antithetic Natural Evolution Strategies) and moving-platform circuits (`H29`/`H30`), clearing World 3-1 (`3193*`), World 3-2 (`3337*`), and World 3-4 (`2262*`) across separate checkpoints.
+* **Stage 100–102 (Current — Area-Routed Experts):** Expanded to **`43 -> 31 -> 5`** (`1,524` base params + three `789`-param World 3+ experts), isolated lift sensors and residual routing to `RAM 0x075F >= 2` (restoring Worlds 1 & 2 parity), and merged all clears into `mario_weights_all.npz` via `merge_experts.py`.
 
 ---
 
@@ -119,11 +163,21 @@ A **zero-training, hand-authored Weight-Space Neural Network** (`32 -> 24 -> 5` 
 ```bash
 pip install -r requirements.txt
 python generate_weights.py
-python test_stage53.py
+python test_stage102.py
 
-python evaluate.py --episodes 1 --stage SuperMarioBros-1-1-v0 --death-trace
-python evaluate.py --episodes 1 --stage SuperMarioBros-1-2-v0 --death-trace
-python evaluate.py --episodes 1 --stage SuperMarioBros-1-3-v0 --death-trace
-python evaluate.py --episodes 1 --stage SuperMarioBros-1-4-v0 --death-trace
-python evaluate.py --episodes 1 --stage SuperMarioBros-2-1-v0 --death-trace
-```
+# Optional: merge separately trained World 3 experts into mario_weights_all.npz
+python merge_experts.py
+
+# Evaluate unified checkpoint across Worlds 1, 2, and 3
+python evaluate.py --episodes 1 --weights mario_weights_all.npz --stage SuperMarioBros-1-1-v0 --death-trace
+python evaluate.py --episodes 1 --weights mario_weights_all.npz --stage SuperMarioBros-1-2-v0 --death-trace
+python evaluate.py --episodes 1 --weights mario_weights_all.npz --stage SuperMarioBros-1-3-v0 --death-trace
+python evaluate.py --episodes 1 --weights mario_weights_all.npz --stage SuperMarioBros-1-4-v0 --death-trace
+python evaluate.py --episodes 1 --weights mario_weights_all.npz --stage SuperMarioBros-2-1-v0 --death-trace
+python evaluate.py --episodes 1 --weights mario_weights_all.npz --stage SuperMarioBros-2-2-v0 --death-trace
+python evaluate.py --episodes 1 --weights mario_weights_all.npz --stage SuperMarioBros-2-3-v0 --death-trace
+python evaluate.py --episodes 1 --weights mario_weights_all.npz --stage SuperMarioBros-2-4-v0 --death-trace
+python evaluate.py --episodes 1 --weights mario_weights_all.npz --stage SuperMarioBros-3-1-v0 --death-trace
+python evaluate.py --episodes 1 --weights mario_weights_all.npz --stage SuperMarioBros-3-2-v0 --death-trace
+python evaluate.py --episodes 1 --weights mario_weights_all.npz --stage SuperMarioBros-3-3-v0 --death-trace
+python evaluate.py --episodes 1 --weights mario_weights_all.npz --stage SuperMarioBros-3-4-v0 --death-trace
