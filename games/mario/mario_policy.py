@@ -1,9 +1,9 @@
 # mario_policy.py
 """
-Zero-training, hand-authored Weight-Space Neural Network (33 -> 25 -> 5 sparse MLP)
+Zero-training, hand-authored Weight-Space Neural Network (43 -> 31 -> 5 sparse MLP)
 for real NES Super Mario Bros. (gym-super-mario-bros) using direct NES RAM extraction.
 
-Stage 70 (v70) — World 2-4 Bowser Leap Past r03 Overhang (Skip -30px Shift in W2+ Castle):
+Stage 102 (v102) — 43->31->5 MLP: W3+ Lift Isolation (restores 1-3 & 2-4) + Exact 3-3 Athletic Trigger (restores 3-3):
   - Small-Mario Tunnel Clearance (Fixes World 1-2 X=842 Stall): When Small Mario (powerup == 0),
     horizontal wall scanning checks only Mario's 1-tile body row (ref_row), not ref_row - 1,
     so 1-tile tunnels underneath brick overhangs are walked straight through instead of bonking.
@@ -33,7 +33,7 @@ Architecture:
   Hidden (16): tanh activations (14 interpretable physical control circuits + 2 spares)
   Output  (4): [RIGHT, RIGHT+B, RIGHT+A+B, LEFT] logits mapped to SIMPLE_MOVEMENT
 
-Total Parameters: 33*25 + 25 + 25*5 + 5 = 980 float32 parameters.
+Total Parameters: 43*31 + 31 + 31*5 + 5 = 1524 float32 parameters.
 """
 import numpy as np
 
@@ -78,6 +78,16 @@ INPUT_LABELS = [
     "Air Brake",
     "W2 GndBrk",
     "Swim Strk",
+    "FB ArmHit",
+    "Wall Bonk",
+    "PostWtCD",
+    "FastDropE",
+    "Lift dX",
+    "Lift dY",
+    "Lift Rch",
+    "Area Cst",
+    "Athl Zone",
+    "World 3+",
 ]
 
 HIDDEN_LABELS = [
@@ -106,6 +116,12 @@ HIDDEN_LABELS = [
     "Air Brake",
     "W2 GndBrk",
     "Swim Strk",
+    "FB ArmWt",
+    "Bonk Cap",
+    "PostWtCap",
+    "DropBrk",
+    "LiftWait",
+    "LiftJump",
 ]
 
 # High-value item blocks: Powerup ? (0xC0), Starman/Multi-coin/1-UP/Powerup bricks (0x55..0x5E)
@@ -223,7 +239,18 @@ def parse_ram_state(ram: np.ndarray) -> dict:
         # Ignore stomped / flipped / dying enemies
         if (estate & 0x20) != 0 or estate in (0x04, 0x05):
             continue
-        enemies.append({"slot": slot, "type": etype, "state": estate, "x": ex, "y": ey})
+        a0_raw = int(ram[0x00A0 + slot])
+        d34_raw = int(ram[0x0034 + slot])
+        enemies.append({
+            "slot": slot,
+            "type": etype,
+            "state": estate,
+            "x": ex,
+            "y": ey,
+            "vy": _signed_byte(a0_raw),
+            "angle": a0_raw & 0x1F,
+            "spin_dir": d34_raw,
+        })
 
     return {
         "mario_x": mario_x,
@@ -321,7 +348,8 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
             # so Mario leaps from the edge (~1.3 tiles out) instead of mid-treetop (~2.4 tiles out).
             in_w2_castle_pit = (int(ram[0x074E]) == 3 and int(ram[0x075F]) >= 1 and bowser_flame_active)
             if on_elevated_void and not in_w2_castle_pit and not (st["float_state"] == 0 and dist_pit_t < 1.0):
-                dist_pit_t = min(float(scan_tiles), dist_pit_t + 1.1)
+                tree_shift = 1.1
+                dist_pit_t = min(float(scan_tiles), dist_pit_t + tree_shift)
             # Stage 16: Ceiling-Aware Pit-Lip Takeoff (Fixes World 1-2 X=1245 head-bonk into pit).
             # If Mario is still > 0.75 tiles from the pit lip and has a solid overhang 2-3 rows
             # above his head (ref_row-2..3 at mtx or mtx+1), defer pit jump until the lip so he
@@ -369,14 +397,15 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
                 and e["y"] <= my
             ):
                 continue
-            # Stage 50 (World 2-1 s=1228): Small Mario sprints underneath high-bouncing
-            # Green Paratroopa (0x0E) when strictly overhead (e["y"] <= my - 20).
+            # Stage 50 / Stage 71 (World 2-1, 3-1, 3-2): Small Mario sprints underneath
+            # overhead Green Paratroopa (0x0E) instead of jumping straight up into it as it dips
+            # past -20px (3-1 s=119: edx=16, edy=-19; 3-2 s=528: edx=4, edy=-19).
             if (
                 int(ram[0x074E]) == 1
                 and int(ram[0x075F]) >= 1
                 and st["powerup"] == 0
                 and e["type"] == 0x0E
-                and e["y"] <= (my - 20)
+                and (e["y"] <= (my - 20) or (edx <= 36 and e["y"] <= (my - 10)) or (int(ram[0x075F]) >= 2 and edx <= 20 and e["y"] <= (my + 6)))
             ):
                 continue
             # Stage 25.13: Early Bowser (0x2D) Leap (World 1-4 bridge X=2095..2175)
@@ -457,9 +486,10 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
     if bonus_blk < 0.5 and on_elevated_void and st["float_state"] == 0 and st["feet_ty"] >= 4:
         r_lo = max(1, st["feet_ty"] - 4)
         r_hi = max(r_lo + 1, st["feet_ty"] - 1)
+        sky_dx = (0, 1, 2) if int(ram[0x075F]) >= 2 else (0, 1, 2, 3)
         sky_clear_above = not any(
             is_solid_tile(ram, mtx + dx, r)
-            for dx in (0, 1, 2, 3)
+            for dx in sky_dx
             for r in range(r_lo, r_hi)
         )
         upper_ledge_ahead = any(
@@ -489,6 +519,8 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
     stomp_bounce_timer = 0 if prev_state is None else int(prev_state.get("stomp_bounce_timer", 0))
     wait_frames = 0 if prev_state is None else int(prev_state.get("wait_frames", 0))
     wait_cd = 0 if prev_state is None else int(prev_state.get("wait_cd", 0))
+    last_c4_wait_x = -999 if prev_state is None else int(prev_state.get("last_c4_wait_x", -999))
+    drop_brk_timer = 0 if prev_state is None else int(prev_state.get("drop_brk_timer", 0))
 
     if is_grounded > 0.5 and prev_jump > 0.5:
         ground_jump_frames += 1
@@ -504,6 +536,26 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
     # (3 px/frame) and clears the entire 40px firebar sweep radius on the far side.
     eff_wall_t = dist_wall_t
     if prev_wait_cd > 0 and wall_height_t <= 1.0 and 1.25 < dist_wall_t < 3.0:
+        eff_wall_t = 4.0
+    # Stage 82 (World 3-4 s=562): Wait to jump over a 1-tile castle pedestal with a 0xC4
+    # firebar pivot when a 0x1B firebar sits at 36..56px ahead (prevents jumping into the flames).
+    w3_c4_pedestal_hold = (
+        int(ram[0x074E]) == 3
+        and int(ram[0x075F]) >= 2
+        and is_grounded > 0.5
+        and (mx - last_c4_wait_x) >= 96
+        and wall_height_t <= 2.0
+        and 0.25 < dist_wall_t <= 1.5
+        and wall_tx >= 0
+        and any(read_tile(ram, wall_tx + d, max(0, ref_row - 1)) == 0xC4 for d in (0, 1))
+        and any(
+            (e["type"] in FIREBAR_SPRITE_TYPES)
+            and 28 <= (e["x"] - mx) <= 56
+            and abs(e["y"] - my) <= 32
+            for e in st["enemies"]
+        )
+    )
+    if w3_c4_pedestal_hold:
         eff_wall_t = 4.0
     wall_dist_norm = float(np.clip(eff_wall_t / scan_tiles, 0.0, 1.0))
     # Stage 10.1 fix: require dist_wall_t < 0.35 TILES (flush against wall, not 2 tiles away)
@@ -634,9 +686,13 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
         )
         if elev_platform_below and not (int(ram[0x074E]) == 1 and st["feet_ty"] <= 2):
             min_elev_edy = -10 if int(ram[0x074E]) == 2 else 10
+            # Stage 73 (World 3-1 s=439): Do not tap LEFT mid-air for stationary pipe Piranha Plants
+            # (0x0D) in World 3+ Overworld; braking drops Mario directly into the plant's pipe mouth.
+            skip_plant_brake = (int(ram[0x074E]) == 1 and int(ram[0x075F]) >= 2)
             enemy_in_landing_zone = any(
                 (e["type"] not in FIREBAR_SPRITE_TYPES)
                 and e["type"] != 0x2D
+                and (not (skip_plant_brake and e["type"] == 0x0D))
                 and e["y"] <= 156 and 14 <= (e["x"] - mx) <= 50 and min_elev_edy <= (e["y"] - my) <= 48
                 for e in st["enemies"]
             )
@@ -663,6 +719,25 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
             )
             if castle_threat_ahead:
                 midair_enemy_brake = True
+
+    if (
+        (not midair_enemy_brake)
+        and int(ram[0x074E]) == 3
+        and int(ram[0x075F]) >= 2
+        and st["float_state"] == 1
+        and st["mario_vy"] >= -3
+        and st["mario_vx"] > 0
+        and st["feet_ty"] <= 10
+        and dist_pit_t >= 7.5
+        and dist_wall_t > 0.5
+        and any(
+            (e["type"] in FIREBAR_SPRITE_TYPES)
+            and 32 <= (e["x"] - mx) <= 104
+            and 12 <= (e["y"] - my) <= 92
+            for e in st["enemies"]
+        )
+    ):
+        midair_enemy_brake = True
 
     # Stage 53: Separate core mid-air brake (stomp/elevated/castle) from W2-1 ground Goomba brake
     # so each maps to its own dedicated hidden neuron (H22 vs H23) in mario_weights.npz.
@@ -714,6 +789,8 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
         and backstep_timer == 0
         and (not shelf_escape)
         and (not midair_enemy_brake)
+        and (not w3_c4_pedestal_hold)
+        and (not (int(ram[0x074E]) == 3 and int(ram[0x075F]) >= 2 and (mx - last_c4_wait_x) < 96))
         and dist_pit_t >= 7.5
         and wait_cd == 0
     )
@@ -775,7 +852,7 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
                 wait_frames = 0
         else:
             wait_frames = 0
-    else:
+    elif not w3_c4_pedestal_hold:
         wait_frames = 0
 
     # Stage 25.6: Never backstep LEFT off a ledge when a pit is right ahead (World 1-4 X=1170 bridge)
@@ -783,6 +860,20 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
         backstep_timer = 0
         firebar_brake = False
 
+    if w3_c4_pedestal_hold and (not midair_enemy_brake):
+        if wait_frames < 56:
+            wait_frames += 1
+            if st["mario_vx"] > 4:
+                firebar_brake = True
+            else:
+                hazard_wait = 1.0
+        else:
+            wait_cd = 20
+            wait_frames = 0
+            last_c4_wait_x = mx
+            if wall_height_t <= 1.0 and 1.25 < dist_wall_t < 3.0:
+                eff_wall_t = 4.0
+                wall_dist_norm = float(np.clip(eff_wall_t / scan_tiles, 0.0, 1.0))
     need_backstep = 1.0 if (backstep_timer > 0 or shelf_escape or midair_enemy_brake or firebar_brake) else 0.0
 
     # Tier 4: Active Powerup Collection (Mushroom / Fire Flower / Starman / 1-UP)
@@ -822,7 +913,7 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
 
     # Stage 53: Pure Weight-Space Decomposition
     # Instead of combining all jump-cap and brake rules into Python booleans, expose the
-    # raw physical/tilemap/sprite signals to the 33 -> 25 -> 5 Sparse MLP (W1, b1, W2, b2
+    # raw physical/tilemap/sprite signals to the 43 -> 31 -> 5 Sparse MLP (W1, b1, W2, b2
     # in mario_weights.npz) so the neural network itself computes every tactical override:
     #   H13: Tunnel Ceiling Cap        H18-H19: W2-1 Band-Pass Goomba Cap (80 <= Y <= 95)
     #   H15: Treetop Overshoot Cap     H20: High-Firebar Jump Cap
@@ -838,7 +929,18 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
         and (not is_solid_tile(ram, mtx - 1, ref_row))
         and (not is_solid_tile(ram, mtx - 2, ref_row))
     )
-    stall_backstep = 1.0 if (backstep_timer > 0 or shelf_escape or w2_castle_pillar_runway) else 0.0
+    w3_wall_pit_runway = (
+        int(ram[0x074E]) == 1
+        and int(ram[0x075F]) >= 2
+        and is_grounded > 0.5
+        and dist_wall_t < 1.25
+        and wall_height_t >= 2.0
+        and dist_pit_t < 4.0
+        and pit_width_t >= 1.0
+        and (not trailing_enemy_close)
+        and (is_solid_tile(ram, mtx - 1, 11) or is_solid_tile(ram, mtx - 1, 12))
+    )
+    stall_backstep = 1.0 if (backstep_timer > 0 or shelf_escape or w2_castle_pillar_runway or w3_wall_pit_runway) else 0.0
     tunnel_ceil = 1.0 if (st["powerup"] == 0 and ref_row >= 1 and is_solid_tile(ram, mtx, ref_row - 1)) else 0.0
 
     void_below_raw = not (is_solid_tile(ram, mtx + 1, 11) or is_solid_tile(ram, mtx + 1, 12))
@@ -909,9 +1011,10 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
     ) else 0.0
 
     fb_y_max = 104 if (int(ram[0x074E]) == 3 and int(ram[0x075F]) >= 1) else 96
+    fb_y_min = 96 if (int(ram[0x074E]) == 3 and int(ram[0x075F]) >= 2) else 0
     high_firebar = 1.0 if any(
         (e["type"] in FIREBAR_SPRITE_TYPES)
-        and e["y"] <= fb_y_max
+        and fb_y_min <= e["y"] <= fb_y_max
         and 16 <= (e["x"] - mx) <= 72
         and my <= (e["y"] + 24)
         for e in st["enemies"]
@@ -979,6 +1082,113 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
         if exit_pipe_ahead:
             stall_backstep = 0.0
 
+    # Stage 89 (H25): Real 2D Firebar Arm Collision Predictor (World 3+ Castles)
+    # Uses SMB1 RAM 0x00A0+slot (32-step angle: 0=DOWN, 8=RIGHT, 16=UP, 24=LEFT) to check
+    # whether a rotating firebar's 6-fireball arm (r=8..40px) will sweep through Mario's
+    # forward path while grounded within 12..60px ahead.
+    fb_arm_threat = 0.0
+    if int(ram[0x074E]) == 3 and int(ram[0x075F]) >= 2 and is_grounded > 0.5 and dist_pit_t >= 7.5:
+        for e in st["enemies"]:
+            if e["type"] not in FIREBAR_SPRITE_TYPES:
+                continue
+            edx_fb = e["x"] - mx
+            if 12 <= edx_fb <= 60 and abs(e["y"] - my) <= 44:
+                step_dir = -1.0 if e["spin_dir"] != 0 else 1.0
+                hit_soon = False
+                for dt_ang in (0.0, 1.0, 2.0):
+                    ang = ((float(e["angle"]) + step_dir * dt_ang) % 32.0) * (2.0 * np.pi / 32.0)
+                    sx_a = float(np.sin(ang))
+                    cy_a = float(np.cos(ang))
+                    for r_px in (16.0, 24.0, 32.0, 40.0):
+                        fx = e["x"] + r_px * sx_a
+                        fy = e["y"] + r_px * cy_a
+                        if (mx - 4.0) <= fx <= (mx + 28.0) and (my + 8.0) <= fy <= (my + 34.0):
+                            hit_soon = True
+                            break
+                    if hit_soon:
+                        break
+                if hit_soon:
+                    fb_arm_threat = 1.0
+                    break
+
+    # Stage 89 (H26): Wall-Bonk Short-Hop Cap (World 3-2 s=720)
+    # When Mario jumps flush into a wall, loses horizontal speed (vx <= 16), clears the wall
+    # top (dist_wall_t >= 7.5), and has a pit ahead (dist_pit_t <= 3.0), cap the jump arc so
+    # he lands cleanly on top of the wall instead of floating slowly into the pit beyond it.
+    wall_bonk_cap = 1.0 if (
+        int(ram[0x074E]) == 1
+        and int(ram[0x075F]) >= 2
+        and is_rising > 0.5
+        and 0 <= st["mario_vx"] <= 16
+        and dist_wall_t >= 7.5
+        and dist_pit_t <= 3.0
+        and 96 <= my <= 144
+        and (floor_under or floor_next)
+    ) else 0.0
+
+    # Stage 94 (H27): Post-Wait Pedestal Runway (compiled into W1[:, 27] -> inhibits JUMP)
+    # Active whenever wait_cd > 0 (including the exact release frame from either can_firebar_standoff
+    # or w3_c4_pedestal_hold), so H27 lets Mario accelerate from vx=0 before jumping 1-tile pedestals.
+    post_wait_cd = 1.0 if (wait_cd > 0 and wall_height_t == 1.0 and 1.25 < dist_wall_t <= 1.75) else 0.0
+
+    # Stage 94 (H28): Fast-Descending 0x0E Paratroopa Brake (World 3-1 s=1014)
+    # When grounded in World 3+ Overworld and a 0x0E Paratroopa is fast-descending (vy >= 2)
+    # right in front of Mario (16 <= edx <= 32, edy >= -16), tap LEFT via H28 so it bounces
+    # ahead of Mario instead of colliding mid-jump.
+    fast_drop_hit = (
+        int(ram[0x074E]) == 1
+        and int(ram[0x075F]) >= 2
+        and st["powerup"] == 0
+        and is_grounded > 0.5
+        and dist_pit_t > 2.5
+        and (not trailing_enemy_close)
+        and any(
+            e["type"] == 0x0E
+            and e["vy"] >= 2
+            and 16 <= (e["x"] - mx) <= 42
+            and (e["y"] - my) >= -22
+            for e in st["enemies"]
+        )
+    )
+    if fast_drop_hit:
+        drop_brk_timer = 10
+    elif drop_brk_timer > 0:
+        if is_grounded < 0.5 or dist_pit_t <= 2.5 or trailing_enemy_close:
+            drop_brk_timer = 0
+        else:
+            drop_brk_timer -= 1
+    fast_drop_paratroopa = 1.0 if (fast_drop_hit or drop_brk_timer > 0) else 0.0
+
+    in_world3_plus = (int(ram[0x075F]) >= 2)
+
+    # Stage 98/100/102: Moving-Platform / Lift Sensor (World 3+ only, preserves W1-3 & W2-4 clears)
+    # Reads st["platforms"] (SMB1 sprites 0x24..0x2C). When approaching a pit edge with an
+    # unreachable lift ahead while sprinting (vx > 4), skid-brake LEFT via H21 so Mario stops
+    # before the ledge instead of coasting off on WAIT.
+    lift_dx_norm = 1.0
+    lift_dy_norm = 0.5
+    lift_reachable = 0.0
+    if in_world3_plus and len(st["platforms"]) > 0:
+        ahead_lifts = [p for p in st["platforms"] if -16 <= (p["x"] - mx) <= 144]
+        if len(ahead_lifts) > 0:
+            nearest_l = min(ahead_lifts, key=lambda p: abs(p["x"] - mx))
+            ldx = float(nearest_l["x"] - mx)
+            ldy = float(nearest_l["y"] - my)
+            lift_dx_norm = float(np.clip((ldx + 16.0) / 160.0, 0.0, 1.0))
+            lift_dy_norm = float(np.clip((ldy + 128.0) / 256.0, 0.0, 1.0))
+            if -8.0 <= ldx <= 88.0 and -64.0 <= ldy <= 48.0:
+                lift_reachable = 1.0
+            elif is_grounded > 0.5 and 0.5 <= dist_pit_t <= 2.5 and st["mario_vx"] > 4:
+                firebar_brake = True
+
+    area_castle = 1.0 if (in_world3_plus and int(ram[0x074E]) == 3) else 0.0
+    athletic_zone = 1.0 if (
+        in_world3_plus
+        and int(ram[0x074E]) == 1
+        and int(ram[0x075C]) == 2
+        and (on_elevated_void or len(st["platforms"]) > 0)
+    ) else 0.0
+
     x = np.array(
         [
             wall_dist_norm,
@@ -1014,6 +1224,16 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
             1.0 if midair_brake_core else 0.0,
             1.0 if w2_gnd_goomba_brake else 0.0,
             float(swim_stroke),
+            float(fb_arm_threat),
+            float(wall_bonk_cap),
+            float(post_wait_cd),
+            float(fast_drop_paratroopa),
+            float(lift_dx_norm),
+            float(lift_dy_norm),
+            float(lift_reachable),
+            float(area_castle),
+            float(athletic_zone),
+            1.0 if in_world3_plus else 0.0,
         ],
         dtype=np.float32,
     )
@@ -1035,6 +1255,8 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
         "stomp_bounce_timer": stomp_bounce_timer,
         "wait_frames": wait_frames,
         "wait_cd": wait_cd,
+        "last_c4_wait_x": last_c4_wait_x,
+        "drop_brk_timer": drop_brk_timer,
         "ram_state": st,
         "dist_wall_t": dist_wall_t,
         "wall_height_t": wall_height_t,
@@ -1048,7 +1270,7 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
 
 def build_weights(params: dict = None) -> dict:
     """
-    Construct hand-authored 33 -> 25 -> 5 Sparse MLP weights analytically from NES Super Mario Bros. physics.
+    Construct hand-authored 43 -> 31 -> 5 Sparse MLP weights analytically from NES Super Mario Bros. physics.
     Every tactical override (tunnel ceiling cap, treetop overshoot cap, screen-top cap, underground high-arc
     cap, World 2-1 band-pass Goomba cap, high-firebar cap, and all 4 brake circuits) is compiled directly
     into W1, b1, W2, b2 inside mario_weights.npz.
@@ -1063,9 +1285,9 @@ def build_weights(params: dict = None) -> dict:
     g = float(cfg["gain"])
     w2_scale = float(cfg["w2_scale"])
 
-    W1 = np.zeros((33, 25), dtype=np.float32)
-    b1 = np.zeros((25,), dtype=np.float32)
-    W2 = np.zeros((25, 5), dtype=np.float32)
+    W1 = np.zeros((43, 31), dtype=np.float32)
+    b1 = np.zeros((31,), dtype=np.float32)
+    W2 = np.zeros((31, 5), dtype=np.float32)
     b2 = np.zeros((5,), dtype=np.float32)
 
     # H0: Wall_Jump_Trigger
@@ -1197,24 +1419,59 @@ def build_weights(params: dict = None) -> dict:
     W1[32, 24] = g
     b1[24] = -g * 0.5
 
-    def set_output(col: int, coeffs_25, bias_offset: float):
-        c = np.asarray(coeffs_25, dtype=np.float32)
+    # H25: Firebar_Arm_Wait -> grounded & fb_arm_threat == 1 (real 2D arm geometry)
+    W1[6, 25] = g
+    W1[33, 25] = g
+    b1[25] = -g * 1.5
+
+    # H26: Wall_Bonk_Short_Hop_Cap -> rising & wall_bonk_cap == 1 (land on wall top)
+    W1[7, 26] = g
+    W1[34, 26] = g
+    b1[26] = -g * 1.5
+
+    # H27: Post_Wait_Pedestal_Runway -> grounded & post_wait_cd (1-tile pedestal at 1.25..3.0t after WAIT)
+    W1[6, 27] = g
+    W1[35, 27] = g
+    b1[27] = -g * 1.5
+
+    # H28: Fast_Drop_Paratroopa_Brake -> grounded & fast_drop_paratroopa == 1 (World 3-1 s=1014)
+    W1[6, 28] = g
+    W1[36, 28] = g
+    b1[28] = -g * 1.5
+
+    # H29: Moving_Lift_Wait -> grounded & (pit_dist < 0.25) & (lift_dx < 0.99) & (lift_reachable == 0)
+    # Pauses Mario at the ledge edge when a moving lift is ahead but not yet in jump range (World 3-3).
+    W1[6, 29] = g * 4.0
+    W1[2, 29] = -g * 2.0
+    W1[37, 29] = -g * 2.0
+    W1[39, 29] = -g * 4.0
+    b1[29] = -g * (4.0 - 2.0 * 0.25 - 2.0 * 0.99 + 0.5)
+
+    # H30: Moving_Lift_Jump -> grounded & (pit_dist < 0.30) & (lift_reachable == 1)
+    # Launches Mario onto the moving lift as soon as it enters the reachable jump window.
+    W1[6, 30] = g * 4.0
+    W1[2, 30] = -g * 2.0
+    W1[39, 30] = g * 4.0
+    b1[30] = -g * (8.0 - 2.0 * 0.30 - 0.5)
+
+    def set_output(col: int, coeffs_31, bias_offset: float):
+        c = np.asarray(coeffs_31, dtype=np.float32)
         W2[:, col] = (c * 0.5) * w2_scale
         b2[col] = (float(np.sum(c)) * 0.5 + float(bias_offset)) * w2_scale
 
     # Out 0: RIGHT (walk right — wins on Fireball_Pulse (+9.0 vs RUN +6.0), loses to any JUMP (+12..15)!)
-    c_right = np.zeros(25, dtype=np.float32)
+    c_right = np.zeros(31, dtype=np.float32)
     c_right[8] = 1.2
     set_output(0, c_right, bias_offset=-0.3)
 
     # Out 1: RIGHT + B (default sprint cruise +6.0; boosted to +14.0 on Landing_Release_Inhibitor)
-    c_run = np.zeros(25, dtype=np.float32)
+    c_run = np.zeros(31, dtype=np.float32)
     c_run[6] = 1.0
     c_run[5] = 0.8
     set_output(1, c_run, bias_offset=-0.4)
 
     # Out 2: RIGHT + A + B (running jump)
-    c_jump = np.zeros(25, dtype=np.float32)
+    c_jump = np.zeros(31, dtype=np.float32)
     c_jump[0] = 1.5     # Wall_Jump_Trigger
     c_jump[1] = 1.6     # Pit_Jump_Trigger
     c_jump[2] = 1.5     # Enemy_Jump_Trigger
@@ -1238,20 +1495,29 @@ def build_weights(params: dict = None) -> dict:
     c_jump[22] = -4.0   # MidAir_Enemy_Brake
     c_jump[23] = -4.0   # W2_Ground_Goomba_Brake
     c_jump[24] = 1.6    # Underwater_Swim_Stroke (+15.0 logit on JUMP R+A+B)
+    c_jump[25] = -4.0   # Firebar_Arm_Wait inhibits JUMP
+    c_jump[26] = -2.0   # Wall_Bonk_Short_Hop_Cap releases A to land on wall top
+    c_jump[27] = -2.0   # Post_Wait_Pedestal_Runway inhibits early JUMP after WAIT
+    c_jump[28] = -2.0   # Fast_Drop_Paratroopa_Brake inhibits JUMP (softened for ES)
+    c_jump[29] = -4.0   # Moving_Lift_Wait inhibits premature JUMP into void
+    c_jump[30] = 1.6    # Moving_Lift_Jump (+15.0 logit on JUMP R+A+B)
     set_output(2, c_jump, bias_offset=-0.1)
 
     # Out 3: LEFT (any backstep/brake circuit beats RUN +6.0 & RIGHT +9.0)
-    c_left = np.zeros(25, dtype=np.float32)
+    c_left = np.zeros(31, dtype=np.float32)
     c_left[7] = 3.5     # Stall_Backstep
     c_left[11] = 2.8    # Powerup_Backstep
     c_left[21] = 3.5    # Firebar_Skid_Brake
     c_left[22] = 3.5    # MidAir_Enemy_Brake
     c_left[23] = 3.5    # W2_Ground_Goomba_Brake
+    c_left[28] = 1.8    # Fast_Drop_Paratroopa_Brake (+10.0 logit on LEFT, softened for ES)
     set_output(3, c_left, bias_offset=-0.8)
 
     # Out 4: WAIT (NOOP — wins on Hazard_Wait_Gate (+22.0 vs RUN +6.0), suppressed to -8.0 otherwise)
-    c_wait = np.zeros(25, dtype=np.float32)
+    c_wait = np.zeros(31, dtype=np.float32)
     c_wait[14] = 3.0    # Hazard_Wait_Gate
+    c_wait[25] = 3.0    # Firebar_Arm_Wait (+22.0 logit on WAIT NOOP)
+    c_wait[29] = 3.0    # Moving_Lift_Wait (+22.0 logit on WAIT NOOP)
     set_output(4, c_wait, bias_offset=-0.8)
 
     return {"W1": W1, "b1": b1, "W2": W2, "b2": b2}
@@ -1261,6 +1527,25 @@ def forward_with_activations(x: np.ndarray, weights: dict):
     x = np.asarray(x, dtype=np.float32)
     h1 = np.tanh(np.dot(x, weights["W1"]) + weights["b1"])
     logits = np.dot(h1, weights["W2"]) + weights["b2"]
+    # Stage 101: World-Isolated Area-Routed Residual Experts
+    # Worlds 1 & 2 (x[42] == 0) run the pure analytical base MLP with zero residual interference.
+    # World 3+ (x[42] == 1) routes cleanly to Castle (x-4), Athletic (x-3), or Overworld (x-1/x-2).
+    is_w3_plus = (len(x) > 42 and x[42] > 0.5)
+    if is_w3_plus:
+        is_castle = (x[40] > 0.5)
+        is_athletic = (x[41] > 0.5)
+        if is_castle and "W1_res_castle" in weights:
+            h_res = np.tanh(np.dot(x, weights["W1_res_castle"]) + weights["b1_res_castle"])
+            res_scale = float(weights.get("res_scale_castle", 1.0))
+            logits = logits + res_scale * (np.dot(h_res, weights["W2_res_castle"]) + weights["b2_res_castle"])
+        elif is_athletic and "W1_res_athletic" in weights:
+            h_res = np.tanh(np.dot(x, weights["W1_res_athletic"]) + weights["b1_res_athletic"])
+            res_scale = float(weights.get("res_scale_athletic", 1.0))
+            logits = logits + res_scale * (np.dot(h_res, weights["W2_res_athletic"]) + weights["b2_res_athletic"])
+        elif "W1_res" in weights and "W2_res" in weights:
+            h_res = np.tanh(np.dot(x, weights["W1_res"]) + weights["b1_res"])
+            res_scale = float(weights.get("res_scale", 1.0))
+            logits = logits + res_scale * (np.dot(h_res, weights["W2_res"]) + weights["b2_res"])
     return logits, h1
 
 
