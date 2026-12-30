@@ -3,7 +3,7 @@
 Zero-training, hand-authored Weight-Space Neural Network (43 -> 31 -> 5 sparse MLP)
 for real NES Super Mario Bros. (gym-super-mario-bros) using direct NES RAM extraction.
 
-Stage 102 (v102) — 43->31->5 MLP: W3+ Lift Isolation (restores 1-3 & 2-4) + Exact 3-3 Athletic Trigger (restores 3-3):
+Stage 140 (v140) — 43->31->5 MLP: World 4-4 Maze-2 Bottom-Corridor Landing Guard (clear backstep_timer on r11..r12):
   - Small-Mario Tunnel Clearance (Fixes World 1-2 X=842 Stall): When Small Mario (powerup == 0),
     horizontal wall scanning checks only Mario's 1-tile body row (ref_row), not ref_row - 1,
     so 1-tile tunnels underneath brick overhangs are walked straight through instead of bonking.
@@ -348,8 +348,18 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
             # so Mario leaps from the edge (~1.3 tiles out) instead of mid-treetop (~2.4 tiles out).
             in_w2_castle_pit = (int(ram[0x074E]) == 3 and int(ram[0x075F]) >= 1 and bowser_flame_active)
             if on_elevated_void and not in_w2_castle_pit and not (st["float_state"] == 0 and dist_pit_t < 1.0):
-                tree_shift = 1.1
-                dist_pit_t = min(float(scan_tiles), dist_pit_t + tree_shift)
+                if (
+                    int(ram[0x074E]) == 1
+                    and int(ram[0x075F]) >= 3
+                    and st["float_state"] == 0
+                    and pit_width_t >= 2.0
+                    and dist_pit_t > 0.45
+                ):
+                    # Stage 109 (World 4-3): Run to within 0.45 tiles (~7px) of elevated mushroom ledge before launching
+                    dist_pit_t = max(dist_pit_t, 3.0)
+                else:
+                    tree_shift = 1.1
+                    dist_pit_t = min(float(scan_tiles), dist_pit_t + tree_shift)
             # Stage 16: Ceiling-Aware Pit-Lip Takeoff (Fixes World 1-2 X=1245 head-bonk into pit).
             # If Mario is still > 0.75 tiles from the pit lip and has a solid overhang 2-3 rows
             # above his head (ref_row-2..3 at mtx or mtx+1), defer pit jump until the lip so he
@@ -357,15 +367,27 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
             # Stage 24 fix: only defer pit jump under ground-level overhangs (feet_ty >= 8 and
             # ceiling row >= 2) so high castle ledges (e.g. World 1-4 X=491, ft=3) don't mistake
             # the level's r00 ceiling for a low brick overhang and walk off into lava pits!
+            elif (
+                int(ram[0x074E]) in (1, 2)
+                and int(ram[0x075F]) >= 3
+                and st["float_state"] == 0
+                and pit_width_t >= 2.0
+                and dist_pit_t > (0.15 if int(ram[0x074E]) == 2 else 0.45)
+            ):
+                # Stage 109 (World 4-2 & 4-3): Run right to the pit lip (<=0.15t in 4-2 UG, <=0.45t in 4-3) before launching
+                dist_pit_t = max(dist_pit_t, 3.0)
             elif dist_pit_t > 0.75 and st["feet_ty"] >= 8:
+                ov_dxs = (0, 1, 2) if (int(ram[0x074E]) == 2 and int(ram[0x075F]) >= 3) else (0, 1)
                 overhang_above = any(
                     (ref_row - cdy) >= 2 and is_solid_tile(ram, mtx + cdx, ref_row - cdy)
-                    for cdx in (0, 1)
+                    for cdx in ov_dxs
                     for cdy in (2, 3)
                 )
                 if overhang_above:
                     dist_pit_t = max(dist_pit_t, 3.0)
             break
+
+
 
     # 3. Closest active hostile enemy IN MARIO'S VERTICAL THREAT BAND and ahead of Mario
     max_enemy_px = float(scan_tiles * 16)
@@ -386,6 +408,7 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
             # the low castle ceiling (Y=93) and stalling over the firebar pivot.
             if prev_wait_cd > 0 and (e["type"] in FIREBAR_SPRITE_TYPES):
                 continue
+
             # Stage 25.12: In Castle stages (AreaType 0x074E == 3), Small Mario sprints underneath
             # overhead non-firebar, non-Bowser threats (e["y"] <= my, e.g., high Bowser flame at
             # World 1-4 X=1600, Y=128) instead of jumping straight up into them.
@@ -407,6 +430,9 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
                 and e["type"] == 0x0E
                 and (e["y"] <= (my - 20) or (edx <= 36 and e["y"] <= (my - 10)) or (int(ram[0x075F]) >= 2 and edx <= 20 and e["y"] <= (my + 6)))
             ):
+                continue
+            # Stage 104 (World 4-1): Ignore overhead Lakitu (0x11) in ground enemy jump trigger
+            if int(ram[0x075F]) >= 3 and e["type"] == 0x11 and e["y"] < (my - 16):
                 continue
             # Stage 25.13: Early Bowser (0x2D) Leap (World 1-4 bridge X=2095..2175)
             # Clearing jumping Bowser (top Y~98) from bridge Y=128 needs ~14+ rising frames;
@@ -430,6 +456,21 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
                 )
             ):
                 eff_edx = float(edx) + 10.0
+            elif (
+                int(ram[0x074E]) == 3
+                and int(ram[0x075F]) >= 3
+                and (e["type"] in FIREBAR_SPRITE_TYPES)
+                and (e["y"] - my) > 24
+            ):
+                eff_edx = float(edx) + 16.0
+            elif (
+                int(ram[0x074E]) == 2
+                and int(ram[0x075F]) >= 3
+                and e["type"] == 0x00
+                and st["float_state"] == 0
+            ):
+                # Stage 112 (World 4-2 X=2627): Delay Koopa-pair jump by +12px to clear/stomp cleanly
+                eff_edx = float(edx) + 12.0
             else:
                 eff_edx = max(0.0, float(edx))
             if eff_edx < enemy_dx_px:
@@ -441,7 +482,7 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
 
     # 4. Safe Score-Hunting (Preserves 100% World 1-1 Castle Clear)
     bonus_blk = 0.0
-    if dist_pit_t > 3.0 and dist_wall_t > 2.5:
+    if (not (int(ram[0x074E]) == 2 and int(ram[0x075F]) >= 3)) and dist_pit_t > 3.0 and dist_wall_t > 2.5:
         if ground_enemy_ahead_px >= 144.0:
             for dx in (0, 1):
                 for dy in (2, 3, 4):
@@ -535,7 +576,18 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
     # Wall Jump on a 1-tile pedestal until dist_wall_t <= 1.25 so Mario reaches full sprint
     # (3 px/frame) and clears the entire 40px firebar sweep radius on the far side.
     eff_wall_t = dist_wall_t
+    if int(ram[0x074E]) == 2 and int(ram[0x075F]) >= 3 and mx >= 2700 and wall_height_t >= 4.0 and dist_wall_t > 1.0:
+        # Stage 118 (World 4-2 X=2866): Launch 0.8 tiles earlier at full sprint to clear 4-tile pipe top cleanly
+        eff_wall_t = max(0.0, dist_wall_t - 0.8)
     if prev_wait_cd > 0 and wall_height_t <= 1.0 and 1.25 < dist_wall_t < 3.0:
+        eff_wall_t = 4.0
+    elif (
+        prev_wait_cd > 0
+        and int(ram[0x074E]) == 1
+        and int(ram[0x075F]) >= 3
+        and wall_height_t >= 3.0
+        and 1.75 < dist_wall_t < 3.5
+    ):
         eff_wall_t = 4.0
     # Stage 82 (World 3-4 s=562): Wait to jump over a 1-tile castle pedestal with a 0xC4
     # firebar pivot when a 0x1B firebar sits at 36..56px ahead (prevents jumping into the flames).
@@ -598,9 +650,17 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
         and ref_row >= 3
         and all(is_solid_tile(ram, wall_tx, r) for r in range(2, ref_row + 1))
     )
+    w4_chimney_ready = (
+        int(ram[0x074E]) == 3
+        and int(ram[0x075F]) >= 3
+        and st["feet_ty"] == 7
+        and st["mario_vx"] <= 0
+        and (not is_solid_tile(ram, mtx, 4))
+        and is_solid_tile(ram, mtx + 1, 4)
+    )
     if shelf_escape:
         shelf_escape_frames += 1
-        if st["feet_ty"] >= 9 or shelf_escape_frames >= 90 or not safe_ground_behind:
+        if st["feet_ty"] >= 9 or shelf_escape_frames >= 90 or (not safe_ground_behind) or w4_chimney_ready:
             shelf_escape = False
             shelf_escape_frames = 0
             stall_anchor_x = mx
@@ -609,7 +669,7 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
         stuck_frames >= 25
         and st["feet_ty"] <= 8
         and dist_wall_t < 1.5
-        and wall_hits_ceiling
+        and (wall_hits_ceiling or (int(ram[0x074E]) == 3 and int(ram[0x075F]) >= 3 and wall_height_t >= 3.0))
         and safe_ground_behind
     ):
         shelf_escape = True
@@ -623,6 +683,15 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
         and abs(e["y"] - my) <= 32
         for e in st["enemies"]
     )
+    in_w4_maze2_bottom = (
+        int(ram[0x074E]) == 3
+        and int(ram[0x075F]) >= 3
+        and st["feet_ty"] >= 9
+        and 1500 <= mx <= 1640
+    )
+    if in_w4_maze2_bottom:
+        backstep_timer = 0
+        stuck_frames = 0
     if backstep_timer > 0:
         if trailing_enemy_close:
             backstep_timer = 0
@@ -739,6 +808,8 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
     ):
         midair_enemy_brake = True
 
+
+
     # Stage 53: Separate core mid-air brake (stomp/elevated/castle) from W2-1 ground Goomba brake
     # so each maps to its own dedicated hidden neuron (H22 vs H23) in mario_weights.npz.
     midair_brake_core = midair_enemy_brake
@@ -803,12 +874,24 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
         )
         if not walker_close:
             min_fb_dx = 30 if wait_frames > 0 else 36
+            w4_lower_fb = (
+                int(ram[0x074E]) == 3
+                and int(ram[0x075F]) >= 3
+                and any(
+                    e["type"] in FIREBAR_SPRITE_TYPES
+                    and 44 <= (e["x"] - mx) <= 84
+                    and 24 < (e["y"] - my) <= 48
+                    for e in st["enemies"]
+                )
+            )
+            min_fb_dx_eff = 44 if w4_lower_fb else min_fb_dx
             fb_dxs = [
                 (e["x"] - mx)
                 for e in st["enemies"]
                 if e["type"] in FIREBAR_SPRITE_TYPES
-                and min_fb_dx <= (e["x"] - mx) <= 84
+                and min_fb_dx_eff <= (e["x"] - mx) <= 84
                 and abs(e["y"] - my) <= 48
+                and not (int(ram[0x074E]) == 3 and int(ram[0x075F]) >= 3 and (e["y"] - my) > 24)
             ]
             # Stage 29 (World 2-1): Popped-up 4-tile Piranha-Pipe standoff (0x0D, Y<=128, 48..96px ahead)
             # Only triggers on grounded Overworld (AreaType == 1) when no non-plant enemy is close.
@@ -829,7 +912,7 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
                     # Mid-drop early skid-brake before touchdown
                     if st["mario_vx"] > 4 and nearest_fb_dx <= 72:
                         firebar_brake = True
-                elif wait_frames < 56:
+                elif wait_frames < (40 if w4_lower_fb else 56):
                     wait_frames += 1
                     if st["mario_vx"] > 4 and nearest_fb_dx <= 76:
                         firebar_brake = True
@@ -922,6 +1005,7 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
     w2_castle_pillar_runway = (
         int(ram[0x074E]) == 3
         and int(ram[0x075F]) >= 1
+        and (not w4_chimney_ready)
         and is_grounded > 0.5
         and dist_wall_t < 1.85
         and wall_height_t >= 3.0
@@ -940,7 +1024,13 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
         and (not trailing_enemy_close)
         and (is_solid_tile(ram, mtx - 1, 11) or is_solid_tile(ram, mtx - 1, 12))
     )
-    stall_backstep = 1.0 if (backstep_timer > 0 or shelf_escape or w2_castle_pillar_runway or w3_wall_pit_runway) else 0.0
+    w4_maze2_reverse_to_shaft = (
+        int(ram[0x074E]) == 3
+        and int(ram[0x075F]) >= 3
+        and st["feet_ty"] == 7
+        and 1524 <= mx <= 1640
+    )
+    stall_backstep = 1.0 if (backstep_timer > 0 or shelf_escape or w2_castle_pillar_runway or w3_wall_pit_runway or w4_maze2_reverse_to_shaft) else 0.0
     tunnel_ceil = 1.0 if (st["powerup"] == 0 and ref_row >= 1 and is_solid_tile(ram, mtx, ref_row - 1)) else 0.0
 
     void_below_raw = not (is_solid_tile(ram, mtx + 1, 11) or is_solid_tile(ram, mtx + 1, 12))
@@ -951,7 +1041,8 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
         and int(ram[0x075F]) >= 1
         and (st["mario_vy"] <= -4 or my >= 84)
     )
-    void_below = 1.0 if ((not in_w2_castle_hold) and void_below_raw and (st["feet_ty"] <= 7 or st["mario_vp"] == 0)) else 0.0
+    in_w4_athl_hold = (int(ram[0x074E]) == 1 and int(ram[0x075F]) >= 3 and my > 80)
+    void_below = 1.0 if ((not in_w2_castle_hold) and (not in_w4_athl_hold) and void_below_raw and (st["feet_ty"] <= 7 or st["mario_vp"] == 0)) else 0.0
 
     has_landing_below = 1.0 if any(
         is_solid_tile(ram, mtx + dx, r)
@@ -1012,12 +1103,25 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
 
     fb_y_max = 104 if (int(ram[0x074E]) == 3 and int(ram[0x075F]) >= 1) else 96
     fb_y_min = 96 if (int(ram[0x074E]) == 3 and int(ram[0x075F]) >= 2) else 0
-    high_firebar = 1.0 if any(
-        (e["type"] in FIREBAR_SPRITE_TYPES)
-        and fb_y_min <= e["y"] <= fb_y_max
-        and 16 <= (e["x"] - mx) <= 72
-        and my <= (e["y"] + 24)
-        for e in st["enemies"]
+    lakitu_overhead = (
+        int(ram[0x074E]) == 1
+        and int(ram[0x075F]) >= 3
+        and any(
+            e["type"] == 0x11
+            and 0 <= (e["x"] - mx) <= 80
+            and e["y"] <= my <= (e["y"] + 56)
+            for e in st["enemies"]
+        )
+    )
+    high_firebar = 1.0 if (
+        lakitu_overhead
+        or any(
+            (e["type"] in FIREBAR_SPRITE_TYPES)
+            and fb_y_min <= e["y"] <= fb_y_max
+            and 16 <= (e["x"] - mx) <= 72
+            and my <= (e["y"] + 24)
+            for e in st["enemies"]
+        )
     ) else 0.0
 
     # Stage 54 (World 2-2): Underwater Swim Controller (AreaType == 0, strictly isolated)
@@ -1159,7 +1263,7 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
             drop_brk_timer -= 1
     fast_drop_paratroopa = 1.0 if (fast_drop_hit or drop_brk_timer > 0) else 0.0
 
-    in_world3_plus = (int(ram[0x075F]) >= 2)
+    in_world3_only = (int(ram[0x075F]) == 2)
 
     # Stage 98/100/102: Moving-Platform / Lift Sensor (World 3+ only, preserves W1-3 & W2-4 clears)
     # Reads st["platforms"] (SMB1 sprites 0x24..0x2C). When approaching a pit edge with an
@@ -1168,7 +1272,7 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
     lift_dx_norm = 1.0
     lift_dy_norm = 0.5
     lift_reachable = 0.0
-    if in_world3_plus and len(st["platforms"]) > 0:
+    if (in_world3_only or (int(ram[0x075F]) == 3 and int(ram[0x074E]) == 2 and mx >= 2650)) and len(st["platforms"]) > 0:
         ahead_lifts = [p for p in st["platforms"] if -16 <= (p["x"] - mx) <= 144]
         if len(ahead_lifts) > 0:
             nearest_l = min(ahead_lifts, key=lambda p: abs(p["x"] - mx))
@@ -1181,13 +1285,24 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
             elif is_grounded > 0.5 and 0.5 <= dist_pit_t <= 2.5 and st["mario_vx"] > 4:
                 firebar_brake = True
 
-    area_castle = 1.0 if (in_world3_plus and int(ram[0x074E]) == 3) else 0.0
+    in_world4_only = (int(ram[0x075F]) == 3)
+    area_castle = 1.0 if ((in_world3_only or in_world4_only) and int(ram[0x074E]) == 3) else 0.0
     athletic_zone = 1.0 if (
-        in_world3_plus
-        and int(ram[0x074E]) == 1
-        and int(ram[0x075C]) == 2
-        and (on_elevated_void or len(st["platforms"]) > 0)
+        (in_world3_only and int(ram[0x074E]) == 1 and int(ram[0x075C]) == 2 and (on_elevated_void or len(st["platforms"]) > 0))
+        or (in_world4_only and int(ram[0x074E]) == 1 and int(ram[0x075C]) >= 2)
     ) else 0.0
+    w4_ug_win = (in_world4_only and int(ram[0x074E]) == 2 and mx >= 2500)
+    w4_castle_win = (in_world4_only and int(ram[0x074E]) == 3 and mx >= 1950)
+    if in_world3_only:
+        world_route_flag = 1.0
+    elif w4_castle_win:
+        world_route_flag = -2.0 - float(np.clip((mx - 1200.0) / 1600.0, 0.0, 1.0))
+    elif w4_ug_win:
+        world_route_flag = -2.0
+    elif in_world4_only and not (int(ram[0x074E]) == 3 and 1360 <= mx <= 1640):
+        world_route_flag = -1.0
+    else:
+        world_route_flag = 0.0
 
     x = np.array(
         [
@@ -1233,7 +1348,7 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
             float(lift_reachable),
             float(area_castle),
             float(athletic_zone),
-            1.0 if in_world3_plus else 0.0,
+            float(world_route_flag),
         ],
         dtype=np.float32,
     )
@@ -1527,11 +1642,11 @@ def forward_with_activations(x: np.ndarray, weights: dict):
     x = np.asarray(x, dtype=np.float32)
     h1 = np.tanh(np.dot(x, weights["W1"]) + weights["b1"])
     logits = np.dot(h1, weights["W2"]) + weights["b2"]
-    # Stage 101: World-Isolated Area-Routed Residual Experts
-    # Worlds 1 & 2 (x[42] == 0) run the pure analytical base MLP with zero residual interference.
-    # World 3+ (x[42] == 1) routes cleanly to Castle (x-4), Athletic (x-3), or Overworld (x-1/x-2).
-    is_w3_plus = (len(x) > 42 and x[42] > 0.5)
-    if is_w3_plus:
+    # Stage 110: World-Isolated Area-Routed Residual Experts
+    #   x[42] ==  0.0 -> Worlds 1 & 2 (pure analytical base MLP, zero residual interference)
+    #   x[42] == +1.0 -> World 3 routed experts (_castle, _athletic, "")
+    #   x[42] == -1.0 -> World 4 routed experts (_w4_ug for 4-2, _w4_athletic for 4-3, _w4_castle for 4-4; 4-1 uses pure base!)
+    if len(x) > 42 and x[42] > 0.5:
         is_castle = (x[40] > 0.5)
         is_athletic = (x[41] > 0.5)
         if is_castle and "W1_res_castle" in weights:
@@ -1546,6 +1661,36 @@ def forward_with_activations(x: np.ndarray, weights: dict):
             h_res = np.tanh(np.dot(x, weights["W1_res"]) + weights["b1_res"])
             res_scale = float(weights.get("res_scale", 1.0))
             logits = logits + res_scale * (np.dot(h_res, weights["W2_res"]) + weights["b2_res"])
+    elif len(x) > 42 and x[42] < -0.5:
+        is_ug = (x[23] > 0.5)
+        is_castle = (x[40] > 0.5)
+        is_athletic = (x[41] > 0.5)
+        in_win = (x[42] < -1.5)
+        if is_ug:
+            if in_win and "W1_res_w4_ug_win" in weights:
+                h_res = np.tanh(np.dot(x, weights["W1_res_w4_ug_win"]) + weights["b1_res_w4_ug_win"])
+                res_scale = float(weights.get("res_scale_w4_ug_win", 1.0))
+                logits = logits + res_scale * (np.dot(h_res, weights["W2_res_w4_ug_win"]) + weights["b2_res_w4_ug_win"])
+            elif "W1_res_w4_ug" in weights:
+                h_res = np.tanh(np.dot(x, weights["W1_res_w4_ug"]) + weights["b1_res_w4_ug"])
+                res_scale = float(weights.get("res_scale_w4_ug", 1.0))
+                logits = logits + res_scale * (np.dot(h_res, weights["W2_res_w4_ug"]) + weights["b2_res_w4_ug"])
+        elif is_castle:
+            if in_win and "W1_res_w4_castle_win" in weights:
+                h_res = np.tanh(np.dot(x, weights["W1_res_w4_castle_win"]) + weights["b1_res_w4_castle_win"])
+                res_scale = float(weights.get("res_scale_w4_castle_win", 1.0))
+                logits = logits + res_scale * (np.dot(h_res, weights["W2_res_w4_castle_win"]) + weights["b2_res_w4_castle_win"])
+            elif "W1_res_w4_castle" in weights:
+                imminent_ground_threat = (x[4] < 0.38 and x[5] > 0.5 and x[6] > 0.5)
+                h20_cap_active = (x[28] > 0.5 and x[7] > 0.5)
+                if not (imminent_ground_threat or h20_cap_active):
+                    h_res = np.tanh(np.dot(x, weights["W1_res_w4_castle"]) + weights["b1_res_w4_castle"])
+                    res_scale = float(weights.get("res_scale_w4_castle", 1.0))
+                    logits = logits + res_scale * (np.dot(h_res, weights["W2_res_w4_castle"]) + weights["b2_res_w4_castle"])
+        elif is_athletic and "W1_res_w4_athletic" in weights:
+            h_res = np.tanh(np.dot(x, weights["W1_res_w4_athletic"]) + weights["b1_res_w4_athletic"])
+            res_scale = float(weights.get("res_scale_w4_athletic", 1.0))
+            logits = logits + res_scale * (np.dot(h_res, weights["W2_res_w4_athletic"]) + weights["b2_res_w4_athletic"])
     return logits, h1
 
 

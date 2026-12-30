@@ -2,7 +2,7 @@
 """
 Real NES Super Mario Bros. (gym-super-mario-bros) evaluator, RAM probe,
 step-by-step activation debugger, and side-by-side Live Neural Network Visualizer
-GIF renderer for the hand-authored 43 -> 31 -> 5 Weight-Space MLP (Stage 102).
+GIF renderer for the hand-authored 43 -> 31 -> 5 Weight-Space MLP (Stage 140).
 
 Usage:
   # 1. Verify NES RAM tilemap & enemy extraction on World 1-1:
@@ -96,7 +96,7 @@ def load_or_build_weights(weights_path: str = "mario_weights.npz") -> dict:
             if w["W1"].shape[0] < 43:
                 pad_rows = 43 - w["W1"].shape[0]
                 w["W1"] = np.vstack([w["W1"], np.zeros((pad_rows, w["W1"].shape[1]), dtype=np.float32)])
-            for sfx in ("", "_castle", "_athletic"):
+            for sfx in ("", "_castle", "_athletic", "_w4_ug", "_w4_ug_win", "_w4_athletic", "_w4_castle", "_w4_castle_win"):
                 for base_k in ("W1_res", "b1_res", "W2_res", "b2_res", "res_scale"):
                     rk = base_k + sfx
                     if rk in data:
@@ -273,6 +273,7 @@ def run_episode(
     show_nn: bool = True,
     debug: bool = False,
     death_trace: bool = False,
+    path_trace: bool = False,
     score_report: bool = False,
     stop_after_stage: bool = False,
 ):
@@ -288,7 +289,7 @@ def run_episode(
     start_stage = None
     prev_score = int(info.get("score", 0))
     prev_pwr_active = False
-    trace_buf = deque(maxlen=15)
+    trace_buf = deque(maxlen=35)
     frame_skip = max(1, int(frame_skip))
 
     if debug:
@@ -317,13 +318,18 @@ def run_episode(
                 f"{OUTPUT_LABELS[p_idx]:<12}"
             )
 
+        if path_trace and (steps % 60 == 0):
+            st_p = prev_state["ram_state"]
+            print(f"  [PATH] step={steps:4d} X={st_p['mario_x']:4d} Y={st_p['mario_y']:3d} ft={st_p['feet_ty']:2d} act={OUTPUT_LABELS[p_idx]}")
         if death_trace:
             st = prev_state["ram_state"]
             enm_str = [(e["x"] - st["mario_x"], e["y"] - st["mario_y"], f"0x{e['type']:02X}") for e in st["enemies"][:3]]
+            plt_str = [(p["x"] - st["mario_x"], p["y"] - st["mario_y"], f"0x{p['type']:02X}") for p in st["platforms"][:2]]
+            plt_tag = f" | plts={plt_str}" if plt_str else ""
             trace_buf.append(
                 f"  step={steps:4d} X={st['mario_x']:4d} Y={st['mario_y']:3d} flt={st['float_state']} vy={st['mario_vy']:+3d} "
                 f"| W=({x[0]:.2f},{x[1]:.2f}) P=({x[2]:.2f},{x[3]:.2f}) E=({x[4]:.2f},{int(x[5])}) B={int(x[10])} "
-                f"| act={OUTPUT_LABELS[p_idx]:<12} | enms={enm_str}"
+                f"| act={OUTPUT_LABELS[p_idx]:<12} | enms={enm_str}{plt_tag}"
             )
 
         if collect_frames and (steps % frame_skip == 0) and len(frames) < max_frames:
@@ -375,13 +381,21 @@ def run_episode(
         if terminated or truncated or stage_advanced or steps >= max_steps or (collect_frames and len(frames) >= max_frames):
             if collect_frames and len(frames) < max_frames:
                 frames.append(render_frame(obs_rgb, x, h1, probs, p_idx, weights, info, show_nn=show_nn))
+            if collect_frames and flag_get and len(frames) < max_frames:
+                for c_i in range(300):
+                    if hasattr(env.unwrapped, "done"):
+                        env.unwrapped.done = False
+                    step_out = env.unwrapped.step(1)  # hold RIGHT through castle cutscene
+                    obs_rgb = step_out[0]
+                    if (c_i % frame_skip == 0) and len(frames) < max_frames:
+                        frames.append(render_frame(obs_rgb, x, h1, probs, p_idx, weights, info, show_nn=show_nn))
             if death_trace and not flag_get:
-                print("\n--- Last 15 Steps Before Episode End ---")
+                print("\n--- Last 35 Steps Before Episode End ---")
                 for line in trace_buf:
                     print(line)
-                if steps >= max_steps:
+                if True:
                     st_end = parse_ram_state(env.unwrapped.ram)
-                    print(f"--- Timeout Tilemap (X={st_end['mario_x']}, Y={st_end['mario_y']}, tx={st_end['mario_tx']}, ft={st_end['feet_ty']}, area={int(env.unwrapped.ram[0x074E])}) ---")
+                    print(f"--- End Tilemap (X={st_end['mario_x']}, Y={st_end['mario_y']}, tx={st_end['mario_tx']}, ft={st_end['feet_ty']}, area={int(env.unwrapped.ram[0x074E])}) ---")
                     for r in range(13):
                         row_s = " ".join(
                             f"{read_tile(env.unwrapped.ram, st_end['mario_tx'] + dx, r):02X}"
@@ -410,6 +424,7 @@ def main():
     parser.add_argument("--probe-ram", action="store_true")
     parser.add_argument("--debug-episode", action="store_true")
     parser.add_argument("--death-trace", action="store_true", help="Print last 15 frames if Mario does not reach the castle")
+    parser.add_argument("--path-trace", action="store_true", help="Print Mario X/Y/ft every 60 steps (useful for Castle Mazes)")
     parser.add_argument("--score-report", action="store_true", help="Print each score-gain event with X/Y/powerup")
     parser.add_argument("--stop-after-stage", action="store_true", help="Stop right after entering the castle & advancing stage (for SuperMarioBros-v0 full flagpole/time bonus)")
     parser.add_argument("--render-episode", action="store_true")
@@ -473,7 +488,7 @@ def main():
         results = []
         flags = 0
         for ep in range(args.episodes):
-            res = run_episode(env, weights, max_steps=args.max_steps, deterministic=not args.stochastic, death_trace=args.death_trace, score_report=args.score_report, stop_after_stage=args.stop_after_stage)
+            res = run_episode(env, weights, max_steps=args.max_steps, deterministic=not args.stochastic, death_trace=args.death_trace, path_trace=args.path_trace, score_report=args.score_report, stop_after_stage=args.stop_after_stage)
             results.append(res)
             if res["flag_get"]:
                 flags += 1

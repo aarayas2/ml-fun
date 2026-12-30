@@ -10,3 +10,7 @@ call python evaluate.py --render-episode --episodes 1 --weights mario_weights_al
 call python evaluate.py --render-episode --episodes 1 --weights mario_weights_all.npz --stage SuperMarioBros-3-2-v0 --no-nn --save-gif mario_3_2_no_nn.gif --frame-skip 2
 call python evaluate.py --render-episode --episodes 1 --weights mario_weights_all.npz --stage SuperMarioBros-3-3-v0 --no-nn --save-gif mario_3_3_no_nn.gif --frame-skip 2
 call python evaluate.py --render-episode --episodes 1 --weights mario_weights_all.npz --stage SuperMarioBros-3-4-v0 --no-nn --save-gif mario_3_4_no_nn.gif --frame-skip 2
+call python evaluate.py --render-episode --episodes 1 --weights mario_weights_all.npz --stage SuperMarioBros-4-1-v0 --no-nn --save-gif mario_4_1_no_nn.gif --frame-skip 2
+call python evaluate.py --render-episode --episodes 1 --weights mario_weights_all.npz --stage SuperMarioBros-4-2-v0 --no-nn --save-gif mario_4_2_no_nn.gif --frame-skip 2
+call python evaluate.py --render-episode --episodes 1 --weights mario_weights_all.npz --stage SuperMarioBros-4-3-v0 --no-nn --save-gif mario_4_3_no_nn.gif --frame-skip 2
+call python evaluate.py --render-episode --episodes 1 --weights mario_weights_all.npz --stage SuperMarioBros-4-4-v0 --no-nn --save-gif mario_4_4_no_nn.gif --frame-skip 2

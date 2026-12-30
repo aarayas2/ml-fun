@@ -10,3 +10,7 @@ call python evaluate.py --episodes 1 --weights mario_weights_all.npz --stage Sup
 call python evaluate.py --episodes 1 --weights mario_weights_all.npz --stage SuperMarioBros-3-2-v0 --death-trace
 call python evaluate.py --episodes 1 --weights mario_weights_all.npz --stage SuperMarioBros-3-3-v0 --death-trace
 call python evaluate.py --episodes 1 --weights mario_weights_all.npz --stage SuperMarioBros-3-4-v0 --death-trace
+call python evaluate.py --episodes 1 --weights mario_weights_all.npz --stage SuperMarioBros-4-1-v0 --death-trace
+call python evaluate.py --episodes 1 --weights mario_weights_all.npz --stage SuperMarioBros-4-2-v0 --death-trace
+call python evaluate.py --episodes 1 --weights mario_weights_all.npz --stage SuperMarioBros-4-3-v0 --death-trace
+call python evaluate.py --episodes 1 --weights mario_weights_all.npz --stage SuperMarioBros-4-4-v0 --death-trace
