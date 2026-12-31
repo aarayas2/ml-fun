@@ -55,6 +55,8 @@ A **hybrid Weight-Space Neural Network** built across 179 iterative stages (Stag
 | ![Super Mario Bros. World 3-3 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/mario_3_3_no_nn.gif) | ![Super Mario Bros. World 3-4 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/mario_3_4_no_nn.gif) |
 | ![Super Mario Bros. World 4-1 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/mario_4_1_no_nn.gif) | ![Super Mario Bros. World 4-2 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/mario_4_2_no_nn.gif) |
 | ![Super Mario Bros. World 4-3 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/mario_4_3_no_nn.gif) | ![Super Mario Bros. World 4-4 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/mario_4_4_no_nn.gif) |
+| ![Super Mario Bros. World 5-1 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/mario_5_1_no_nn.gif) | ![Super Mario Bros. World 5-2 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/mario_5_2_no_nn.gif) |
+| ![Super Mario Bros. World 5-3 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/mario_5_3_no_nn.gif) | ![Super Mario Bros. World 5-4 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/mario_5_4_no_nn.gif) |
 
 ---
 
