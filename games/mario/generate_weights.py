@@ -1,7 +1,7 @@
 # generate_weights.py
 """
 Builds, verifies, and exports the hand-authored 43 -> 31 -> 5 Weight-Space MLP
-for real NES Super Mario Bros. to mario_weights.npz (Stage 140).
+for real NES Super Mario Bros. to mario_weights.npz (Stage 179).
 """
 import os
 import numpy as np
