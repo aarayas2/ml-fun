@@ -1,6 +1,6 @@
 # train_ppo.py
 """
-Windowed Residual PPO Trainer (PyTorch) for NES Super Mario Bros. (Stage 140).
+Windowed Residual PPO Trainer (PyTorch) for NES Super Mario Bros. (Stage 179).
 
 Trains a small residual MLP (43 -> hid_res -> 5) on top of the frozen analytical
 Weight-Space MLP inside the stuck zone (e.g. World 4-4 X >= 1200), then exports the
@@ -324,7 +324,7 @@ def eval_deterministic(stage: str, weights: dict, max_steps: int = 2400) -> dict
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Windowed Residual PPO Trainer for Super Mario Bros. (Stage 140)")
+    parser = argparse.ArgumentParser(description="Windowed Residual PPO Trainer for Super Mario Bros. (Stage 179)")
     parser.add_argument("--base-weights", type=str, default="mario_weights_all.npz")
     parser.add_argument("--out", type=str, default="mario_weights_all.npz")
     parser.add_argument("--expert", type=str, default="w4_castle_win")
@@ -362,7 +362,7 @@ def main():
     optimizer = torch.optim.Adam(model.parameters(), lr=args.lr, eps=1e-5)
 
     n_params = sum(p.numel() for p in model.fc1.parameters()) + sum(p.numel() for p in model.fc2.parameters())
-    print(f"=== Windowed Residual PPO Stage 140 (expert={args.expert}, hid={args.hid_res}, actor_params={n_params}, envs={args.num_envs}, device={device}) ===")
+    print(f"=== Windowed Residual PPO Stage 179 (expert={args.expert}, hid={args.hid_res}, actor_params={n_params}, envs={args.num_envs}, device={device}) ===")
     print(f"Stage: {args.stage} | Window X >= {args.window_x} | Rollout: {args.num_envs}x{args.rollout_steps}={args.num_envs*args.rollout_steps} steps/update")
 
     best_det = eval_deterministic(args.stage, model.export_to_weights(base_w, sfx), max_steps=args.max_steps)

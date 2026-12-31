@@ -2,7 +2,7 @@
 """
 Real NES Super Mario Bros. (gym-super-mario-bros) evaluator, RAM probe,
 step-by-step activation debugger, and side-by-side Live Neural Network Visualizer
-GIF renderer for the hand-authored 43 -> 31 -> 5 Weight-Space MLP (Stage 140).
+GIF renderer for the hand-authored 43 -> 31 -> 5 Weight-Space MLP (Stage 179).
 
 Usage:
   # 1. Verify NES RAM tilemap & enemy extraction on World 1-1:
@@ -96,7 +96,7 @@ def load_or_build_weights(weights_path: str = "mario_weights.npz") -> dict:
             if w["W1"].shape[0] < 43:
                 pad_rows = 43 - w["W1"].shape[0]
                 w["W1"] = np.vstack([w["W1"], np.zeros((pad_rows, w["W1"].shape[1]), dtype=np.float32)])
-            for sfx in ("", "_castle", "_athletic", "_w4_ug", "_w4_ug_win", "_w4_athletic", "_w4_castle", "_w4_castle_win"):
+            for sfx in ("", "_castle", "_athletic", "_w4_ug", "_w4_ug_win", "_w4_athletic", "_w4_castle", "_w4_castle_win", "_w5_athletic", "_w5_castle"):
                 for base_k in ("W1_res", "b1_res", "W2_res", "b2_res", "res_scale"):
                     rk = base_k + sfx
                     if rk in data:
@@ -289,7 +289,7 @@ def run_episode(
     start_stage = None
     prev_score = int(info.get("score", 0))
     prev_pwr_active = False
-    trace_buf = deque(maxlen=35)
+    trace_buf = deque(maxlen=60)
     frame_skip = max(1, int(frame_skip))
 
     if debug:
@@ -323,13 +323,15 @@ def run_episode(
             print(f"  [PATH] step={steps:4d} X={st_p['mario_x']:4d} Y={st_p['mario_y']:3d} ft={st_p['feet_ty']:2d} act={OUTPUT_LABELS[p_idx]}")
         if death_trace:
             st = prev_state["ram_state"]
-            enm_str = [(e["x"] - st["mario_x"], e["y"] - st["mario_y"], f"0x{e['type']:02X}") for e in st["enemies"][:3]]
+            enm_str = [(e["x"] - st["mario_x"], e["y"] - st["mario_y"], f"0x{e['type']:02X}") for e in st["enemies"][:5]]
             plt_str = [(p["x"] - st["mario_x"], p["y"] - st["mario_y"], f"0x{p['type']:02X}") for p in st["platforms"][:2]]
             plt_tag = f" | plts={plt_str}" if plt_str else ""
+            act_h = [f"H{j}" for j in range(len(h1)) if h1[j] > 0.5 and j != 6]
+            h_tag = f" | H={','.join(act_h[:6])}" if act_h else ""
             trace_buf.append(
-                f"  step={steps:4d} X={st['mario_x']:4d} Y={st['mario_y']:3d} flt={st['float_state']} vy={st['mario_vy']:+3d} "
+                f"  step={steps:4d} X={st['mario_x']:4d} Y={st['mario_y']:3d} flt={st['float_state']} vx={st['mario_vx']:+3d} vy={st['mario_vy']:+3d} "
                 f"| W=({x[0]:.2f},{x[1]:.2f}) P=({x[2]:.2f},{x[3]:.2f}) E=({x[4]:.2f},{int(x[5])}) B={int(x[10])} "
-                f"| act={OUTPUT_LABELS[p_idx]:<12} | enms={enm_str}{plt_tag}"
+                f"| act={OUTPUT_LABELS[p_idx]:<12}{h_tag} | enms={enm_str}{plt_tag}"
             )
 
         if collect_frames and (steps % frame_skip == 0) and len(frames) < max_frames:
@@ -390,7 +392,7 @@ def run_episode(
                     if (c_i % frame_skip == 0) and len(frames) < max_frames:
                         frames.append(render_frame(obs_rgb, x, h1, probs, p_idx, weights, info, show_nn=show_nn))
             if death_trace and not flag_get:
-                print("\n--- Last 35 Steps Before Episode End ---")
+                print("\n--- Last 60 Steps Before Episode End ---")
                 for line in trace_buf:
                     print(line)
                 if True:

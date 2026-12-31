@@ -1,8 +1,8 @@
 # train_es.py
 """
-Hybrid Weight-Space + Evolution Strategies (ES) Trainer for NES Super Mario Bros. (Stage 140).
+Hybrid Weight-Space + Evolution Strategies (ES) Trainer for NES Super Mario Bros. (Stage 179).
 
-Stage 140 Speed & Maze Upgrades:
+Stage 179 Speed & Maze Upgrades:
   1. Single-thread BLAS/OMP pinning (eliminates thread thrashing across workers).
   2. Persistent per-worker NES environments & cached base weights (fast env.reset() instead of ROM reload).
   3. Castle Maze Loop Detector: if x_pos < max_x - 128 (SMB1 4-4 / 7-4 / 8-4 wrong-path warp),
@@ -195,11 +195,11 @@ def _worker_eval_theta(theta: np.ndarray):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Hybrid Weight-Space + ES Trainer for Super Mario Bros. (Stage 140)")
+    parser = argparse.ArgumentParser(description="Hybrid Weight-Space + ES Trainer for Super Mario Bros. (Stage 179)")
     parser.add_argument("--base-weights", type=str, default="mario_weights.npz")
     parser.add_argument("--out", type=str, default="mario_weights_es.npz")
     parser.add_argument("--mode", type=str, choices=("residual", "direct"), default="residual")
-    parser.add_argument("--expert", type=str, choices=("overworld", "castle", "athletic", "w4_ug", "w4_ug_win", "w4_athletic", "w4_castle", "w4_castle_win"), default="overworld", help="Which Area-Routed Residual Expert to train")
+    parser.add_argument("--expert", type=str, choices=("overworld", "castle", "athletic", "w4_ug", "w4_ug_win", "w4_athletic", "w4_castle", "w4_castle_win", "w5_athletic", "w5_castle"), default="overworld", help="Which Area-Routed Residual Expert to train")
     parser.add_argument("--hid-res", type=int, default=16, help="Hidden units for residual adapter")
     parser.add_argument("--res-scale", type=float, default=10.0, help="Logit scale for residual adapter")
     parser.add_argument("--stages", nargs="+", default=["SuperMarioBros-3-1-v0", "SuperMarioBros-3-3-v0", "SuperMarioBros-3-4-v0"])
@@ -236,7 +236,7 @@ def main():
         init_dict = {k: np.zeros_like(base_w[k]) for k in keys}
         theta, shapes = pack_params(init_dict, keys)
 
-    print(f"=== Hybrid Weight-Space + ES Trainer Stage 140 (mode={args.mode}, expert={args.expert}, params={theta.size}, pop={pop_size}, workers={args.workers}) ===")
+    print(f"=== Hybrid Weight-Space + ES Trainer Stage 179 (mode={args.mode}, expert={args.expert}, params={theta.size}, pop={pop_size}, workers={args.workers}) ===")
     print(f"Target stages: {args.stages} | Guard stages: {args.guard_stages}")
 
     # Evaluate Generation 0 baseline
