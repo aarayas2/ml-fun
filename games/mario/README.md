@@ -2,6 +2,21 @@
 
 A **hybrid Weight-Space Neural Network** (`43 -> 31 -> 5` sparse analytical base MLP with **1,524 `float32` parameters**, **148 nonzero**, `9.7%` density, paired with **World 3, World 4 & World 5 Area-Routed / Windowed Residual Experts** fine-tuned via Evolution Strategies and Windowed Residual PPO) that plays real NES *Super Mario Bros.* (`gym-super-mario-bros`) directly from NES RAM. **Worlds 1-1 through 6-4 (24/24 stages)** are supported in a single unified checkpoint (`mario_weights_all.npz`, **Stage 216**), with **World 6 (6-1 through 6-4)** running on the pure analytical base.
 
+| | |
+|---|---|
+| ![Super Mario Bros. World 1-1 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/assets/mario_1_1_no_nn.gif) | ![Super Mario Bros. World 1-2 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/assets/mario_1_2_no_nn.gif) |
+| ![Super Mario Bros. World 1-3 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/assets/mario_1_3_no_nn.gif) | ![Super Mario Bros. World 1-4 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/assets/mario_1_4_no_nn.gif) |
+| ![Super Mario Bros. World 2-1 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/assets/mario_2_1_no_nn.gif) | ![Super Mario Bros. World 2-2 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/assets/mario_2_2_no_nn.gif) |
+| ![Super Mario Bros. World 2-3 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/assets/mario_2_3_no_nn.gif) | ![Super Mario Bros. World 2-4 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/assets/mario_2_4_no_nn.gif) |
+| ![Super Mario Bros. World 3-1 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/assets/mario_3_1_no_nn.gif) | ![Super Mario Bros. World 3-2 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/assets/mario_3_2_no_nn.gif) |
+| ![Super Mario Bros. World 3-3 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/assets/mario_3_3_no_nn.gif) | ![Super Mario Bros. World 3-4 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/assets/mario_3_4_no_nn.gif) |
+| ![Super Mario Bros. World 4-1 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/assets/mario_4_1_no_nn.gif) | ![Super Mario Bros. World 4-2 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/assets/mario_4_2_no_nn.gif) |
+| ![Super Mario Bros. World 4-3 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/assets/mario_4_3_no_nn.gif) | ![Super Mario Bros. World 4-4 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/assets/mario_4_4_no_nn.gif) |
+| ![Super Mario Bros. World 5-1 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/assets/mario_5_1_no_nn.gif) | ![Super Mario Bros. World 5-2 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/assets/mario_5_2_no_nn.gif) |
+| ![Super Mario Bros. World 5-3 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/assets/mario_5_3_no_nn.gif) | ![Super Mario Bros. World 5-4 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/assets/mario_5_4_no_nn.gif) |
+| ![Super Mario Bros. World 6-1 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/assets/mario_6_1_no_nn.gif) | ![Super Mario Bros. World 6-2 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/assets/mario_6_2_no_nn.gif) |
+| ![Super Mario Bros. World 6-3 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/assets/mario_6_3_no_nn.gif) | ![Super Mario Bros. World 6-4 Demo](https://github.com/aarayas2/ml-fun/blob/main/games/mario/assets/mario_6_4_no_nn.gif) |
+
 ---
 
 ## Verified Benchmark Results (`mario_weights_all.npz`)
