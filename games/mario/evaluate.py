@@ -2,7 +2,7 @@
 """
 Real NES Super Mario Bros. (gym-super-mario-bros) evaluator, RAM probe,
 step-by-step activation debugger, and side-by-side Live Neural Network Visualizer
-GIF renderer for the hand-authored 43 -> 31 -> 5 Weight-Space MLP (Stage 179).
+GIF renderer for the hand-authored 43 -> 31 -> 5 Weight-Space MLP (Stage 216).
 
 Usage:
   # 1. Verify NES RAM tilemap & enemy extraction on World 1-1:
@@ -96,7 +96,7 @@ def load_or_build_weights(weights_path: str = "mario_weights.npz") -> dict:
             if w["W1"].shape[0] < 43:
                 pad_rows = 43 - w["W1"].shape[0]
                 w["W1"] = np.vstack([w["W1"], np.zeros((pad_rows, w["W1"].shape[1]), dtype=np.float32)])
-            for sfx in ("", "_castle", "_athletic", "_w4_ug", "_w4_ug_win", "_w4_athletic", "_w4_castle", "_w4_castle_win", "_w5_athletic", "_w5_castle"):
+            for sfx in ("", "_castle", "_athletic", "_w4_ug", "_w4_ug_win", "_w4_athletic", "_w4_castle", "_w4_castle_win", "_w5_athletic", "_w5_castle", "_w6_ow", "_w6_athletic", "_w6_castle"):
                 for base_k in ("W1_res", "b1_res", "W2_res", "b2_res", "res_scale"):
                     rk = base_k + sfx
                     if rk in data:

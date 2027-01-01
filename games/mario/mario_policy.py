@@ -3,7 +3,7 @@
 Zero-training, hand-authored Weight-Space Neural Network (43 -> 31 -> 5 sparse MLP)
 for real NES Super Mario Bros. (gym-super-mario-bros) using direct NES RAM extraction.
 
-Stage 179 (v179) — 43->31->5 MLP: World 5-1 Full-Sprint Ledge-Drop Goomba Stomp Carry (X=1871 -> Clear):
+Stage 216 (v216) — 43->31->5 MLP: World 6 Batch 37 (6-1 Earlier & Sustained Staircase-Gap Cap at Y<=104):
   - Small-Mario Tunnel Clearance (Fixes World 1-2 X=842 Stall): When Small Mario (powerup == 0),
     horizontal wall scanning checks only Mario's 1-tile body row (ref_row), not ref_row - 1,
     so 1-tile tunnels underneath brick overhangs are walked straight through instead of bonking.
@@ -378,6 +378,17 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
                 dist_pit_t = max(dist_pit_t, 3.0)
             elif (
                 int(ram[0x074E]) == 1
+                and int(ram[0x075F]) >= 5
+                and st["float_state"] == 0
+                and st["feet_ty"] == 10
+                and (not is_solid_tile(ram, mtx, 12))
+                and pit_width_t >= 2.0
+                and dist_pit_t > 0.45
+            ):
+                # Stage 212 (World 6-3): Run to pit lip on r11 treetops before launching to r07
+                dist_pit_t = max(dist_pit_t, 3.0)
+            elif (
+                int(ram[0x074E]) == 1
                 and int(ram[0x075F]) >= 4
                 and st["float_state"] == 0
                 and pit_width_t >= 2.0
@@ -419,6 +430,8 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
             # through the firebar corridor at full speed (RUN R+B) instead of jumping into
             # the low castle ceiling (Y=93) and stalling over the firebar pivot.
             if prev_wait_cd > 0 and (e["type"] in FIREBAR_SPRITE_TYPES) and not (int(ram[0x074E]) == 3 and int(ram[0x075F]) >= 4 and e["y"] > my + 16):
+                continue
+            if int(ram[0x074E]) == 3 and int(ram[0x075F]) >= 5 and (e["type"] in FIREBAR_SPRITE_TYPES) and e["y"] <= (my - 8):
                 continue
 
             # Stage 25.12: In Castle stages (AreaType 0x074E == 3), Small Mario sprints underneath
@@ -483,6 +496,15 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
             ):
                 # Stage 112 (World 4-2 X=2627): Delay Koopa-pair jump by +12px to clear/stomp cleanly
                 eff_edx = float(edx) + 12.0
+            elif (
+                int(ram[0x074E]) == 3
+                and int(ram[0x075F]) >= 5
+                and prev_wait_cd > 0
+                and (e["type"] in FIREBAR_SPRITE_TYPES)
+                and e["y"] > my + 16
+                and st["mario_vx"] < 36
+            ):
+                eff_edx = float(edx) + 16.0
             elif int(ram[0x075F]) >= 4 and e["type"] == 0x08 and edx > 0:
                 # Stage 141 (World 5+): Velocity-compensated lead for fast Bullet Bills (0x08)
                 eff_edx = max(0.0, float(edx) - 16.0)
@@ -799,7 +821,7 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
             min_elev_edy = -10 if int(ram[0x074E]) == 2 else (-20 if (int(ram[0x074E]) == 3 and int(ram[0x075F]) >= 4) else 10)
             # Stage 73 (World 3-1 s=439): Do not tap LEFT mid-air for stationary pipe Piranha Plants
             # (0x0D) in World 3+ Overworld; braking drops Mario directly into the plant's pipe mouth.
-            skip_plant_brake = (int(ram[0x074E]) == 1 and int(ram[0x075F]) in (2, 3))
+            skip_plant_brake = (int(ram[0x074E]) == 1 and (int(ram[0x075F]) in (2, 3) or (int(ram[0x075F]) == 5 and mx >= 2300)))
             skip_w3_koopa_brake = (int(ram[0x074E]) == 1 and int(ram[0x075F]) == 2 and st["feet_ty"] <= 5)
             enemy_in_landing_zone = any(
                 (e["type"] not in FIREBAR_SPRITE_TYPES)
@@ -853,7 +875,7 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
     if (
         (not midair_enemy_brake)
         and int(ram[0x074E]) == 1
-        and int(ram[0x075F]) >= 4
+        and int(ram[0x075F]) == 4
         and st["float_state"] == 1
         and st["mario_vy"] >= 0
         and st["mario_vx"] >= 8
@@ -866,7 +888,7 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
     if (
         (not midair_enemy_brake)
         and int(ram[0x074E]) == 1
-        and int(ram[0x075F]) >= 4
+        and int(ram[0x075F]) == 4
         and st["float_state"] == 1
         and st["mario_vy"] >= 3
         and st["mario_vx"] >= 12
@@ -900,13 +922,30 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
         and int(ram[0x074E]) == 3
         and int(ram[0x075F]) >= 4
         and st["float_state"] == 1
-        and st["mario_vy"] >= 0
-        and 0 < st["mario_vx"] <= 32
-        and any(
-            e["type"] == 0x0C
-            and 8 <= (e["x"] - mx) <= 32
-            and -24 <= (e["y"] - my) <= 16
-            for e in st["enemies"]
+        and (
+            (
+                int(ram[0x075F]) == 4
+                and st["mario_vy"] >= 0
+                and 0 < st["mario_vx"] <= 32
+                and any(
+                    e["type"] == 0x0C
+                    and 8 <= (e["x"] - mx) <= 32
+                    and -24 <= (e["y"] - my) <= 16
+                    for e in st["enemies"]
+                )
+            )
+            or (
+                int(ram[0x075F]) >= 5
+                and my >= 42
+                and st["mario_vy"] >= -2
+                and st["mario_vx"] > 0
+                and any(
+                    e["type"] == 0x0C
+                    and 10 <= (e["x"] - mx) <= 72
+                    and 0 <= (e["y"] - my) <= 78
+                    for e in st["enemies"]
+                )
+            )
         )
     ):
         midair_enemy_brake = True
@@ -920,6 +959,10 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
         and st["feet_ty"] <= 10
         and dist_pit_t >= 7.5
         and dist_wall_t > 0.5
+        and not (
+            int(ram[0x075F]) >= 5
+            and any((eb["type"] in FIREBAR_SPRITE_TYPES) and -44 <= (eb["x"] - mx) < 0 for eb in st["enemies"])
+        )
         and any(
             (e["type"] in FIREBAR_SPRITE_TYPES)
             and (44 if int(ram[0x075F]) >= 4 else 32) <= (e["x"] - mx) <= 104
@@ -1027,6 +1070,7 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
         and (not w3_c4_pedestal_hold)
         and (not (int(ram[0x074E]) == 3 and int(ram[0x075F]) >= 2 and (mx - last_c4_wait_x) < 96))
         and (dist_pit_t >= 7.5 or (int(ram[0x074E]) == 1 and int(ram[0x075F]) >= 4 and dist_pit_t >= 3.0))
+        and (not (int(ram[0x074E]) == 3 and int(ram[0x075F]) >= 5 and dist_wall_t < 0.5))
         and wait_cd == 0
     )
     if can_firebar_standoff:
@@ -1049,7 +1093,7 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
             for e in st["enemies"]
         )
         if not walker_close:
-            min_fb_dx = 30 if wait_frames > 0 else 36
+            min_fb_dx = (20 if (int(ram[0x074E]) == 3 and int(ram[0x075F]) >= 5) else 30) if wait_frames > 0 else 36
             w4_lower_fb = (
                 int(ram[0x074E]) == 3
                 and int(ram[0x075F]) == 3
@@ -1078,12 +1122,22 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
                     e["type"] == 0x0D
                     and (
                         (
-                            e["y"] <= 128
+                            (
+                                int(ram[0x075F]) < 5
+                                or (
+                                    dist_wall_t >= (1.5 if mx >= 2500 else 2.5)
+                                    and not any(
+                                        eb["type"] != 0x0D and -24 <= (eb["x"] - mx) < 0 and abs(eb["y"] - my) <= 32
+                                        for eb in st["enemies"]
+                                    )
+                                )
+                            )
+                            and e["y"] <= 128
                             and 48 <= (e["x"] - mx) <= 96
                             and sum(is_solid_tile(ram, e["x"] // 16, r) for r in (7, 8, 9, 10)) == 4
                         )
                         or (
-                            int(ram[0x075F]) >= 4
+                            int(ram[0x075F]) == 4
                             and e["y"] <= 140
                             and 16 <= (e["x"] - mx) <= 44
                             and sum(is_solid_tile(ram, e["x"] // 16, r) for r in (8, 9, 10)) == 3
@@ -1100,7 +1154,7 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
                         firebar_brake = True
                 elif wait_frames < (
                     40 if w4_lower_fb else (
-                        26 if (
+                        (14 if int(ram[0x075F]) >= 5 else 26) if (
                             int(ram[0x074E]) == 3
                             and int(ram[0x075F]) >= 4
                             and any(e["type"] == 0x1D and (e["x"] - mx) == nearest_fb_dx for e in st["enemies"])
@@ -1108,7 +1162,7 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
                     )
                 ):
                     wait_frames += 1
-                    if (st["mario_vx"] > 4 and nearest_fb_dx <= 76) or (int(ram[0x075F]) >= 4 and nearest_fb_dx <= 48):
+                    if (st["mario_vx"] > 4 and nearest_fb_dx <= 76) or (int(ram[0x075F]) >= 4 and nearest_fb_dx <= (40 if int(ram[0x075F]) >= 5 else 48)):
                         firebar_brake = True
                     else:
                         hazard_wait = 1.0
@@ -1142,9 +1196,10 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
         and int(ram[0x075F]) >= 4
         and is_grounded > 0.5
         and 0.0 <= dist_pit_t <= 2.5
+        and (int(ram[0x075F]) == 4 or dist_pit_t >= 1.5 or st["mario_vx"] <= 16)
         and any(
             e["type"] == 0x0C
-            and -4 <= (e["x"] - mx) <= 36
+            and -4 <= (e["x"] - mx) <= (48 if int(ram[0x075F]) >= 5 else 36)
             and (my - 48) <= e["y"] <= (my + 24)
             for e in st["enemies"]
         )
@@ -1250,7 +1305,7 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
         int(ram[0x074E]) == 1
         and int(ram[0x075F]) >= 4
         and is_grounded > 0.5
-        and (is_solid_tile(ram, mtx - 1, min(12, st["feet_ty"] + 1)))
+        and (is_solid_tile(ram, mtx, min(12, st["feet_ty"] + 1)) or is_solid_tile(ram, mtx - 1, min(12, st["feet_ty"] + 1)))
         and any(
             e["type"] == 0x08
             and -8 <= (e["x"] - mx) <= 24
@@ -1306,7 +1361,14 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
         and int(ram[0x075F]) >= 4
         and any(e["type"] == 0x0D and 0 <= (e["x"] - mx) <= 48 and (e["y"] - my) >= 16 for e in st["enemies"])
     )
-    void_below = 1.0 if ((not in_w2_castle_hold) and (not in_w4_athl_hold) and (not w5_piranha_below) and (not in_w5_ow_top) and void_below_raw and (st["feet_ty"] <= 7 or st["mario_vp"] == 0)) else 0.0
+    w6_lift_ahead = (
+        int(ram[0x075F]) >= 5
+        and (
+            (int(ram[0x074E]) == 1 and my > 48)
+            or any(-16 <= (p["x"] - mx) <= 96 for p in st["platforms"])
+        )
+    )
+    void_below = 1.0 if ((not in_w2_castle_hold) and (not in_w4_athl_hold) and (not w5_piranha_below) and (not in_w5_ow_top) and (not w6_lift_ahead) and void_below_raw and (st["feet_ty"] <= 7 or st["mario_vp"] == 0)) else 0.0
 
     has_landing_below = 1.0 if any(
         is_solid_tile(ram, mtx + dx, r)
@@ -1375,16 +1437,17 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
     lakitu_overhead = (
         int(ram[0x074E]) == 1
         and int(ram[0x075F]) >= 3
+        and (int(ram[0x075F]) < 5 or (dist_wall_t >= 3.5 and dist_pit_t > 1.5))
         and any(
             e["type"] == 0x11
-            and 0 <= (e["x"] - mx) <= 80
+            and (-16 if int(ram[0x075F]) >= 5 else 0) <= (e["x"] - mx) <= (32 if int(ram[0x075F]) >= 5 else 80)
             and e["y"] <= my <= (e["y"] + 56)
             for e in st["enemies"]
         )
     )
     w5_stair_cap = (
         int(ram[0x074E]) == 1
-        and int(ram[0x075F]) >= 4
+        and int(ram[0x075F]) == 4
         and my <= 128
         and dist_pit_t > 2.5
         and any(
@@ -1396,7 +1459,7 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
         w5_stair_cap
         or (
             int(ram[0x074E]) == 1
-            and int(ram[0x075F]) >= 4
+            and (int(ram[0x075F]) == 4 or (int(ram[0x075F]) >= 5 and mx >= 2300))
             and my <= 116
             and any(
                 e["type"] == 0x0D
@@ -1419,10 +1482,22 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
             for e in st["enemies"]
         )
     )
+    w6_stair_cap = (
+        int(ram[0x074E]) == 1
+        and int(ram[0x075F]) == 5
+        and int(ram[0x075C]) == 0
+        and mx >= 2680
+        and my <= 104
+        and 0.5 <= dist_pit_t <= 2.5
+        and pit_width_t >= 2.0
+        and wall_height_t >= 1.0
+        and dist_wall_t <= 4.5
+    )
     high_firebar = 1.0 if (
         lakitu_overhead
         or w5_piranha_cap
         or w5_podoboo_cap
+        or w6_stair_cap
         or any(
             (e["type"] in FIREBAR_SPRITE_TYPES)
             and fb_y_min <= e["y"] <= fb_y_max
@@ -1505,7 +1580,7 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
                 continue
             edx_fb = e["x"] - mx
             is_long_fb = (e["type"] == 0x1F)
-            max_fb_dx = 92 if is_long_fb else 60
+            max_fb_dx = 92 if is_long_fb else (68 if int(ram[0x075F]) >= 5 else 60)
             max_fb_dy = 76 if is_long_fb else 44
             if 12 <= edx_fb <= max_fb_dx and abs(e["y"] - my) <= max_fb_dy:
                 step_dir = -1.0 if e["spin_dir"] != 0 else 1.0
@@ -1525,7 +1600,8 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
                     if hit_soon:
                         break
                 if hit_soon:
-                    if int(ram[0x075F]) >= 4 and 20 <= edx_fb <= 48:
+                    max_h25_brk = 68 if int(ram[0x075F]) >= 5 else 48
+                    if int(ram[0x075F]) >= 4 and 20 <= edx_fb <= max_h25_brk and (int(ram[0x075F]) < 5 or st["mario_vx"] > 4 or edx_fb <= 32):
                         firebar_brake = True
                     else:
                         fb_arm_threat = 1.0
@@ -1589,10 +1665,11 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
     lift_dx_norm = 1.0
     lift_dy_norm = 0.5
     lift_reachable = 0.0
-    if (in_world3_only or (int(ram[0x075F]) == 3 and int(ram[0x074E]) == 2 and mx >= 2650) or int(ram[0x075F]) >= 4) and len(st["platforms"]) > 0:
+    if (in_world3_only or (int(ram[0x075F]) == 3 and int(ram[0x074E]) == 2 and mx >= 2650) or int(ram[0x075F]) == 4 or (int(ram[0x075F]) >= 5 and dist_wall_t >= 1.5)) and len(st["platforms"]) > 0:
+        min_lift_dx = 16 if int(ram[0x075F]) >= 5 else -16
         ahead_lifts = [
             p for p in st["platforms"]
-            if -16 <= (p["x"] - mx) <= (224 if (int(ram[0x075F]) >= 4 and p["type"] == 0x28) else 144)
+            if min_lift_dx <= (p["x"] - mx) <= (224 if (int(ram[0x075F]) >= 4 and p["type"] == 0x28) else 144)
         ]
         if len(ahead_lifts) > 0:
             nearest_l = min(ahead_lifts, key=lambda p: abs(p["x"] - mx))
@@ -1600,13 +1677,20 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
             ldy = float(nearest_l["y"] - my)
             lift_dx_norm = float(np.clip((ldx + 16.0) / 160.0, 0.0, 0.95 if int(ram[0x075F]) >= 4 else 1.0))
             lift_dy_norm = float(np.clip((ldy + 128.0) / 256.0, 0.0, 1.0))
-            if -8.0 <= ldx <= 88.0 and -64.0 <= ldy <= 48.0:
+            max_lift_dy = 80.0 if (int(ram[0x075F]) >= 5 and nearest_l["type"] == 0x28) else 48.0
+            if (16.0 if int(ram[0x075F]) >= 5 else -8.0) <= ldx <= (104.0 if int(ram[0x075F]) >= 5 else 88.0) and (-84.0 if int(ram[0x075F]) >= 5 else -64.0) <= ldy <= max_lift_dy:
                 lift_reachable = 1.0
-            elif is_grounded > 0.5 and 0.5 <= dist_pit_t <= 2.5 and st["mario_vx"] > 4:
+            elif int(ram[0x075F]) >= 5 and is_grounded > 0.5 and (
+                (my <= 48 and dist_pit_t < 1.25 and st["mario_vx"] > 16)
+                or any(p["type"] == 0x29 and -32 <= (p["x"] - mx) <= 16 and 16 <= (p["y"] - my) <= 44 for p in st["platforms"])
+            ):
+                lift_dx_norm = 1.0
+            elif is_grounded > 0.5 and 0.5 <= dist_pit_t <= 2.5 and st["mario_vx"] > 4 and (int(ram[0x075F]) < 5 or ldx >= 16.0):
                 firebar_brake = True
 
     in_world4_only = (int(ram[0x075F]) == 3)
     in_world5_only = (int(ram[0x075F]) == 4)
+    in_world6_only = (int(ram[0x075F]) == 5)
     area_castle = 1.0 if ((in_world3_only or in_world4_only or in_world5_only) and int(ram[0x074E]) == 3) else 0.0
     athletic_zone = 1.0 if (
         (in_world3_only and int(ram[0x074E]) == 1 and int(ram[0x075C]) == 2 and (on_elevated_void or len(st["platforms"]) > 0))
@@ -1617,7 +1701,16 @@ def extract_features(ram: np.ndarray, prev_state: dict = None, scan_tiles: int =
     w4_castle_win = (in_world4_only and int(ram[0x074E]) == 3 and mx >= 1950)
     w5_athl_win = (in_world5_only and int(ram[0x074E]) == 1 and int(ram[0x075C]) == 2 and 800 <= mx < 1840)
     w5_castle_win = (in_world5_only and int(ram[0x074E]) == 3 and 1500 <= mx < 2080)
-    if in_world3_only:
+    w6_athl_win = (in_world6_only and int(ram[0x074E]) == 1 and int(ram[0x075C]) == 2 and mx >= 500)
+    w6_castle_win = (in_world6_only and int(ram[0x074E]) == 3 and mx >= 300)
+    w6_ow_win = (in_world6_only and int(ram[0x074E]) == 1 and int(ram[0x075C]) in (0, 1))
+    if w6_castle_win:
+        world_route_flag = 6.0 + 0.4 * float(np.clip((mx - 300.0) / 2000.0, 0.0, 1.0))
+    elif w6_athl_win:
+        world_route_flag = 5.0 + 0.4 * float(np.clip((mx - 500.0) / 2000.0, 0.0, 1.0))
+    elif w6_ow_win:
+        world_route_flag = 4.0 + 0.4 * float(np.clip(mx / 3000.0, 0.0, 1.0))
+    elif in_world3_only:
         world_route_flag = 1.0
     elif w5_athl_win:
         world_route_flag = 2.0 + 0.4 * float(np.clip((mx - 800.0) / 1800.0, 0.0, 1.0))
@@ -1974,7 +2067,22 @@ def forward_with_activations(x: np.ndarray, weights: dict):
     #   x[42] ==  0.0 -> Worlds 1 & 2 (pure analytical base MLP, zero residual interference)
     #   x[42] == +1.0 -> World 3 routed experts (_castle, _athletic, "")
     #   x[42] == -1.0 -> World 4 routed experts (_w4_ug for 4-2, _w4_athletic for 4-3, _w4_castle for 4-4; 4-1 uses pure base!)
-    if len(x) > 42 and x[42] > 2.5:
+    if len(x) > 42 and x[42] > 5.5:
+        if "W1_res_w6_castle" in weights:
+            h_res = np.tanh(np.dot(x, weights["W1_res_w6_castle"]) + weights["b1_res_w6_castle"])
+            res_scale = float(weights.get("res_scale_w6_castle", 1.0))
+            logits = logits + res_scale * (np.dot(h_res, weights["W2_res_w6_castle"]) + weights["b2_res_w6_castle"])
+    elif len(x) > 42 and x[42] > 4.5:
+        if "W1_res_w6_athletic" in weights:
+            h_res = np.tanh(np.dot(x, weights["W1_res_w6_athletic"]) + weights["b1_res_w6_athletic"])
+            res_scale = float(weights.get("res_scale_w6_athletic", 1.0))
+            logits = logits + res_scale * (np.dot(h_res, weights["W2_res_w6_athletic"]) + weights["b2_res_w6_athletic"])
+    elif len(x) > 42 and x[42] > 3.5:
+        if "W1_res_w6_ow" in weights:
+            h_res = np.tanh(np.dot(x, weights["W1_res_w6_ow"]) + weights["b1_res_w6_ow"])
+            res_scale = float(weights.get("res_scale_w6_ow", 1.0))
+            logits = logits + res_scale * (np.dot(h_res, weights["W2_res_w6_ow"]) + weights["b2_res_w6_ow"])
+    elif len(x) > 42 and x[42] > 2.5:
         if "W1_res_w5_castle" in weights:
             h_res = np.tanh(np.dot(x, weights["W1_res_w5_castle"]) + weights["b1_res_w5_castle"])
             res_scale = float(weights.get("res_scale_w5_castle", 1.0))
